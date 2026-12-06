@@ -1,0 +1,66 @@
+/*
+ * NOCTURNE CLUB – lobby / shell design tokens.
+ * Prefix --nc- ONLY. Never redefine --green, --muted, --gold etc.: the games use those.
+ */
+:root {
+  /* Palette */
+  --nc-black: #060805;
+  --nc-ink: #0b0d09;           /* one step above black, for panels */
+  --nc-green: #123a27;         /* felt */
+  --nc-walnut: #2a160c;        /* wood */
+  --nc-oxblood: #3a1513;       /* leather, used sparingly */
+  --nc-brass: #c9a45c;
+  --nc-brass-bright: #dcbc7c;
+  --nc-cream: #f1e9d8;
+  --nc-muted: #b3ab98;
+  --nc-faint: #8a8372;         /* still >= 4.5:1 on --nc-black */
+
+  /* Hairlines */
+  --nc-line: rgba(201, 164, 92, 0.22);
+  --nc-line-soft: rgba(201, 164, 92, 0.12);
+  --nc-line-strong: rgba(201, 164, 92, 0.6);
+
+  /* Type */
+  --nc-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --nc-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --nc-text-xs: 0.8125rem;                          /* 13px */
+  --nc-text-sm: 0.9375rem;                          /* 15px */
+  --nc-text-md: 1.0625rem;                          /* 17px body */
+  --nc-text-lg: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --nc-display-s: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+  --nc-display-m: clamp(2.5rem, 1.8rem + 3vw, 4.25rem);
+  --nc-display-l: clamp(3.25rem, 2rem + 6vw, 7rem);
+  --nc-leading-tight: 0.95;
+  --nc-leading-body: 1.65;
+  --nc-measure: 62ch;                               /* line length < 70 chars */
+
+  /* Spacing */
+  --nc-space-1: 0.5rem;
+  --nc-space-2: 1rem;
+  --nc-space-3: 1.5rem;
+  --nc-space-4: 2.5rem;
+  --nc-space-5: 4rem;
+  --nc-space-6: 6.5rem;
+  --nc-max: 1240px;
+  --nc-gutter: max(24px, calc((100% - var(--nc-max)) / 2));
+
+  /* Shell */
+  --nc-header-h: 72px;                              /* engine sticky offsets rely on 72 / 63 */
+  --nc-tap: 48px;                                   /* minimum touch target */
+
+  /* Motion */
+  --nc-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --nc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --nc-ease-inout: cubic-bezier(0.76, 0, 0.24, 1);
+  --nc-dur-fast: 220ms;
+  --nc-dur: 520ms;
+  --nc-dur-slow: 1400ms;
+}
+
+@media (max-width: 680px) {
+  :root {
+    --nc-header-h: 63px;
+    --nc-gutter: 20px;
+  }
+}

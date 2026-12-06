@@ -1,0 +1,303 @@
+// The scroll engine: native scroll -> damped progress -> chapter/frame -> canvas + DOM writes.
+// One rAF loop that sleeps whenever nothing changes. No React state per frame.
+import { FrameStore, type LoadFn } from "./loader";
+import { buildLayout, captionOpacity, damp, locate, type ChapterLayout, type FrameMap } from "./mapping";
+import { CanvasRenderer } from "./renderer";
+
+export type EngineChapter = {
+  id: string;
+  title: string;
+  count: number;
+  scrollVh: number;
+  map: FrameMap;
+  captionIn: number;
+  captionOut: number;
+  focusX: number;
+  focusY: number;
+};
+
+export type EngineElements = {
+  root: HTMLElement;
+  stage: HTMLElement;
+  canvas: HTMLCanvasElement;
+  captions: (HTMLElement | null)[];
+  grades: (HTMLElement | null)[];
+  progress: HTMLElement | null;
+};
+
+export type EngineOptions = {
+  chapters: EngineChapter[];
+  load: LoadFn;
+  budget: number;
+  concurrency: number;
+  /** Next-chapter frames prefetched in idle time. */
+  prefetch: number;
+  dpr: number;
+  mode: string;
+  idle: (cb: () => void) => void;
+  onReady: () => void;
+  onProgress: (fraction: number) => void;
+  onFatal: (reason: string) => void;
+  log?: (...args: unknown[]) => void;
+};
+
+const DAMP = 0.08;
+const READY_FRAMES = 24;
+
+type StyleCache = { o: number };
+
+export class LobbyEngine {
+  private el: EngineElements;
+  private opts: EngineOptions;
+  private renderer: CanvasRenderer;
+  private store: FrameStore;
+  private layout: ChapterLayout;
+  private offsets: number[] = [];
+  private raf = 0;
+  private last = 0;
+  private target = 0;
+  private smooth = 0;
+  private lastDrawnP = -1;
+  private direction: 1 | -1 = 1;
+  private dirty = true;
+  private rangePx = 1;
+  private stickyTop = 0;
+  private viewH = 1;
+  private currentG = 0;
+  private nextHead = -1;
+  private ready = false;
+  private lastReadyFraction = -1;
+  private captionCache: StyleCache[] = [];
+  private gradeCache: number[] = [];
+  private progressCache = -1;
+  private ro?: ResizeObserver;
+  private destroyed = false;
+  // Debug
+  private debugEl: HTMLElement | null = null;
+  private fps = 0;
+  private fpsFrames = 0;
+  private fpsAt = 0;
+  private debugAt = 0;
+  private dbg = { index: 0, t: 0, frame: 0, blend: 0 };
+
+  constructor(el: EngineElements, opts: EngineOptions) {
+    this.el = el;
+    this.opts = opts;
+    this.renderer = new CanvasRenderer(el.canvas, opts.dpr);
+    this.layout = buildLayout(opts.chapters.map((c) => c.scrollVh));
+    let total = 0;
+    for (const c of opts.chapters) { this.offsets.push(total); total += c.count; }
+    this.captionCache = opts.chapters.map(() => ({ o: -1 }));
+    this.gradeCache = opts.chapters.map(() => -1);
+    this.store = new FrameStore({
+      total,
+      load: opts.load,
+      budget: opts.budget,
+      concurrency: opts.concurrency,
+      idle: opts.idle,
+      log: opts.log,
+      onFrame: (i) => this.onFrame(i),
+      onFatal: (reason) => { if (!this.destroyed) opts.onFatal(reason); },
+    });
+  }
+
+  start() {
+    addEventListener("scroll", this.wake, { passive: true });
+    addEventListener("resize", this.onResize, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      this.ro = new ResizeObserver(this.onResize);
+      this.ro.observe(this.el.stage);
+      this.ro.observe(this.el.root);
+    }
+    this.measure();
+    this.target = this.readProgress();
+    this.smooth = this.target;
+    this.dirty = true;
+    this.wake();
+  }
+
+  destroy() {
+    this.destroyed = true;
+    removeEventListener("scroll", this.wake);
+    removeEventListener("resize", this.onResize);
+    this.ro?.disconnect();
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.store.dispose();
+  }
+
+  setDebugElement(el: HTMLElement | null) {
+    this.debugEl = el;
+    this.debugAt = 0;
+    this.writeDebug(performance.now(), true);
+  }
+
+  private onResize = () => {
+    this.measure();
+    this.dirty = true;
+    this.wake();
+  };
+
+  private measure() {
+    const { root, stage } = this.el;
+    this.rangePx = Math.max(1, root.offsetHeight - stage.offsetHeight);
+    this.viewH = Math.max(1, stage.offsetHeight);
+    const top = parseFloat(getComputedStyle(stage).top);
+    this.stickyTop = Number.isFinite(top) ? top : 0;
+    if (this.renderer.resize()) this.dirty = true;
+  }
+
+  private readProgress() {
+    const rect = this.el.root.getBoundingClientRect();
+    const p = (this.stickyTop - rect.top) / this.rangePx;
+    return p <= 0 ? 0 : p >= 1 ? 1 : p;
+  }
+
+  private wake = () => {
+    if (!this.raf && !this.destroyed) this.raf = requestAnimationFrame(this.tick);
+  };
+
+  private tick = (now: number) => {
+    this.raf = 0;
+    if (this.destroyed) return;
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
+    this.last = now;
+
+    this.target = this.readProgress();
+    const gapPx = Math.abs(this.target - this.smooth) * this.rangePx;
+    if (gapPx > this.viewH * 3) this.smooth = this.target; // jump (skip link, restored scroll)
+    else {
+      this.smooth = damp(this.smooth, this.target, DAMP, dt);
+      if (Math.abs(this.target - this.smooth) * this.rangePx < 0.35) this.smooth = this.target;
+    }
+
+    if (this.dirty || this.smooth !== this.lastDrawnP) {
+      if (this.smooth !== this.lastDrawnP) this.direction = this.smooth >= this.lastDrawnP ? 1 : -1;
+      this.update(this.smooth);
+      this.lastDrawnP = this.smooth;
+      this.dirty = false;
+    }
+
+    this.fpsFrames++;
+    if (now - this.fpsAt >= 500) {
+      this.fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsAt));
+      this.fpsFrames = 0;
+      this.fpsAt = now;
+    }
+    const active = this.smooth !== this.target || this.dirty;
+    this.writeDebug(now, !active);
+    if (active) this.wake();
+    else { this.last = 0; this.fpsFrames = 0; this.fpsAt = now; }
+  };
+
+  private onFrame(i: number) {
+    if (this.destroyed) return;
+    this.checkReady();
+    const near = Math.abs(i - this.currentG) <= 2 || i === this.nextHead || !this.renderer.hasDrawn;
+    if (near) { this.dirty = true; this.wake(); }
+    else if (this.debugEl) this.wake();
+  }
+
+  private checkReady() {
+    if (this.ready) return;
+    const g = Math.round(this.currentG);
+    const start = Math.max(0, g - 4), end = Math.min(this.store.total, start + READY_FRAMES);
+    const needed = Math.max(1, end - start);
+    const settled = this.store.settledIn(start, end);
+    const fraction = Math.min(1, settled / needed);
+    if (fraction !== this.lastReadyFraction) { this.lastReadyFraction = fraction; this.opts.onProgress(fraction); }
+    if (settled >= needed) { this.ready = true; this.opts.onReady(); }
+  }
+
+  private update(p: number) {
+    const chapters = this.opts.chapters;
+    if (!chapters.length) return;
+    const loc = locate(p, this.layout);
+    const ch = chapters[loc.index]!;
+    const off = this.offsets[loc.index]!;
+    const frameF = ch.map(loc.t) * (ch.count - 1);
+    this.currentG = off + frameF;
+    const next = chapters[loc.index + 1];
+    const nextOff = next ? this.offsets[loc.index + 1]! : -1;
+    this.nextHead = next ? nextOff : -1;
+    const extra: number[] = [];
+    if (next) for (let i = 0; i < Math.min(this.opts.prefetch, next.count); i++) extra.push(nextOff + i);
+    this.store.focus(this.currentG, this.direction, extra);
+    this.dbg = { index: loc.index, t: loc.t, frame: frameF, blend: loc.blend };
+
+    // --- canvas
+    const a = Math.floor(frameF), b = Math.min(ch.count - 1, a + 1), w = frameF - a;
+    const exact = this.store.get(off + a);
+    const base = exact ?? this.store.nearest(off + a, off, off + ch.count - 1)?.frame
+      ?? (this.renderer.hasDrawn ? undefined : this.store.nearest(off + a)?.frame);
+    if (base) {
+      this.renderer.draw(base, 1, ch.focusX, ch.focusY);
+      const second = exact && w > 0.01 && b !== a ? this.store.get(off + b) : undefined;
+      if (second) this.renderer.draw(second, w, ch.focusX, ch.focusY);
+      if (next && loc.blend > 0) {
+        const head = this.store.get(nextOff) ?? this.store.nearest(nextOff, nextOff, nextOff + next.count - 1)?.frame;
+        if (head) this.renderer.draw(head, loc.blend, next.focusX, next.focusY);
+      }
+      if (this.renderer.hasDrawn && !this.el.root.dataset.drawn) this.el.root.dataset.drawn = "1";
+    }
+    // else: keep the previous canvas content – never a blank frame.
+
+    // --- captions (only current chapter can be visible)
+    chapters.forEach((c, i) => {
+      const el = this.el.captions[i];
+      if (!el) return;
+      let o = 0;
+      if (i === loc.index) {
+        const ramp = Math.min(0.12, 30 / Math.max(1, c.scrollVh));
+        o = captionOpacity(loc.t, c.captionIn, c.captionOut, ramp);
+        if (loc.blend > 0) o *= 1 - loc.blend;
+      }
+      o = Math.round(o * 1000) / 1000;
+      const cache = this.captionCache[i]!;
+      if (cache.o === o) return;
+      cache.o = o;
+      el.style.opacity = String(o);
+      el.style.transform = `translate3d(0, ${((1 - o) * 22).toFixed(2)}px, 0)`;
+      el.style.visibility = o < 0.01 ? "hidden" : "visible";
+      el.style.pointerEvents = o > 0.6 ? "auto" : "none";
+    });
+
+    // --- colour grading
+    chapters.forEach((_, i) => {
+      const el = this.el.grades[i];
+      if (!el) return;
+      const g = i === loc.index ? 1 - loc.blend : i === loc.index + 1 ? loc.blend : 0;
+      const v = Math.round(g * 1000) / 1000;
+      if (this.gradeCache[i] === v) return;
+      this.gradeCache[i] = v;
+      el.style.opacity = String(v);
+    });
+
+    // --- progress indicator
+    const pr = Math.round(p * 1000) / 1000;
+    if (this.el.progress && pr !== this.progressCache) {
+      this.progressCache = pr;
+      this.el.progress.style.transform = `scaleY(${pr})`;
+    }
+    this.checkReady();
+  }
+
+  private writeDebug(now: number, idle: boolean) {
+    const el = this.debugEl;
+    if (!el || (!idle && now - this.debugAt < 200)) return;
+    this.debugAt = now;
+    const c = this.opts.chapters[this.dbg.index];
+    const win = this.store.windowRange;
+    el.textContent = [
+      `mode     ${this.opts.mode}`,
+      `p        ${this.smooth.toFixed(4)}  (target ${this.target.toFixed(4)})`,
+      `chapter  ${this.dbg.index + 1}/${this.opts.chapters.length} ${c?.id ?? "-"}`,
+      `t        ${this.dbg.t.toFixed(3)}  blend ${this.dbg.blend.toFixed(2)}`,
+      `frame    ${this.dbg.frame.toFixed(2)} / ${(c?.count ?? 1) - 1}  (global ${this.currentG.toFixed(1)})`,
+      `decoded  ${this.store.decodedCount}  inflight ${this.store.inflightCount}`,
+      `window   ${win.start}–${win.end} of ${this.store.total}`,
+      `failed   ${this.store.failures}  ok ${this.store.successes}`,
+      `fps      ${idle ? "idle" : this.fps}`,
+    ].join("\n");
+  }
+}

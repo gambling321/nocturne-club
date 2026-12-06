@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
-    "test": "vitest run"
+    "test": "vitest run",
+    "frames:extract": "bash scripts/extract-frames.sh",
+    "frames:manifest": "node scripts/build-frames-manifest.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.2.0",

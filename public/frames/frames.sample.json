@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "chapters": [
+    {
+      "id": "intro",
+      "game": "Eingang",
+      "route": "",
+      "title": "Willkommen im Club",
+      "caption": "Ein ruhiger Abend beginnt an der Tür.",
+      "desktop": {
+        "path": "frames/intro/desktop",
+        "pattern": "in_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/intro/mobile",
+        "pattern": "in_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 500,
+      "holds": [
+        {
+          "from": 0,
+          "to": 0.1
+        }
+      ],
+      "captionIn": 0.15,
+      "captionOut": 0.8,
+      "poster": "frames/intro/desktop/in_0001.webp"
+    },
+    {
+      "id": "blackjack",
+      "game": "Blackjack",
+      "route": "/blackjack",
+      "title": "Blackjack",
+      "caption": "Ein Spiel aus Ruhe und Timing.",
+      "desktop": {
+        "path": "frames/blackjack/desktop",
+        "pattern": "bj_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/blackjack/mobile",
+        "pattern": "bj_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 900,
+      "holds": [
+        {
+          "from": 0,
+          "to": 0.1
+        },
+        {
+          "from": 0.92,
+          "to": 1
+        }
+      ],
+      "speed": [
+        {
+          "from": 0.35,
+          "to": 0.7,
+          "factor": 0.4
+        }
+      ],
+      "captionIn": 0.2,
+      "captionOut": 0.82,
+      "poster": "frames/blackjack/desktop/bj_0001.webp"
+    },
+    {
+      "id": "roulette",
+      "game": "Roulette",
+      "route": "/roulette",
+      "title": "Roulette",
+      "caption": "Die Kugel dreht ihre Runden, du lehnst dich zurück.",
+      "desktop": {
+        "path": "frames/roulette/desktop",
+        "pattern": "ro_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/roulette/mobile",
+        "pattern": "ro_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 600,
+      "holds": [
+        {
+          "from": 0,
+          "to": 0.08
+        },
+        {
+          "from": 0.94,
+          "to": 1
+        }
+      ],
+      "speed": [
+        {
+          "from": 0.4,
+          "to": 0.65,
+          "factor": 0.5
+        }
+      ],
+      "captionIn": 0.2,
+      "captionOut": 0.78,
+      "poster": "frames/roulette/desktop/ro_0001.webp"
+    },
+    {
+      "id": "slots",
+      "game": "Slots",
+      "route": "/slots",
+      "title": "Slots",
+      "caption": "Leuchtende Walzen und ein leises Klicken.",
+      "desktop": {
+        "path": "frames/slots/desktop",
+        "pattern": "sl_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/slots/mobile",
+        "pattern": "sl_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 550,
+      "holds": [
+        {
+          "from": 0,
+          "to": 0.08
+        },
+        {
+          "from": 0.94,
+          "to": 1
+        }
+      ],
+      "captionIn": 0.2,
+      "captionOut": 0.78,
+      "poster": "frames/slots/desktop/sl_0001.webp"
+    },
+    {
+      "id": "dice",
+      "game": "Dice",
+      "route": "/dice",
+      "title": "Dice",
+      "caption": "Ein Wurf, ein Moment der Stille.",
+      "desktop": {
+        "path": "frames/dice/desktop",
+        "pattern": "di_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/dice/mobile",
+        "pattern": "di_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 550,
+      "holds": [
+        {
+          "from": 0,
+          "to": 0.08
+        },
+        {
+          "from": 0.94,
+          "to": 1
+        }
+      ],
+      "captionIn": 0.2,
+      "captionOut": 0.78,
+      "poster": "frames/dice/desktop/di_0001.webp"
+    },
+    {
+      "id": "plinko",
+      "game": "Plinko",
+      "route": "/plinko",
+      "title": "Plinko",
+      "caption": "Die Kugel fällt, du schaust zu.",
+      "desktop": {
+        "path": "frames/plinko/desktop",
+        "pattern": "pl_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/plinko/mobile",
+        "pattern": "pl_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 550,
+      "holds": [
+        {
+          "from": 0,
+          "to": 0.08
+        },
+        {
+          "from": 0.94,
+          "to": 1
+        }
+      ],
+      "captionIn": 0.2,
+      "captionOut": 0.78,
+      "poster": "frames/plinko/desktop/pl_0001.webp"
+    },
+    {
+      "id": "arrival",
+      "game": "Ankunft",
+      "route": "",
+      "title": "Der Abend gehört dir",
+      "caption": "Alle Spiele warten unten auf dich. Alles mit Spielgeld.",
+      "desktop": {
+        "path": "frames/arrival/desktop",
+        "pattern": "ar_%04d.webp",
+        "count": 168,
+        "width": 1600
+      },
+      "mobile": {
+        "path": "frames/arrival/mobile",
+        "pattern": "ar_%04d.webp",
+        "count": 168,
+        "width": 800
+      },
+      "scrollVh": 450,
+      "holds": [
+        {
+          "from": 0.9,
+          "to": 1
+        }
+      ],
+      "captionIn": 0.25,
+      "captionOut": 1,
+      "poster": "frames/arrival/desktop/ar_0001.webp"
+    }
+  ]
+}
