@@ -280,6 +280,23 @@ export async function loadImageFrame(url: string, signal: AbortSignal): Promise<
   }
 }
 
+/**
+ * Decodes frame bytes that are already downloaded (see prefetch.ts). If that does not work,
+ * the frame is loaded again from its URL the normal way.
+ */
+export async function decodeFrameBlob(blob: Blob, url: string, signal: AbortSignal): Promise<Drawable> {
+  if (!preferImg && typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      if (signal.aborted) { bitmap.close(); throw abortError(); }
+      return { image: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+    } catch (error) {
+      if (isAbort(error) || signal.aborted) throw error;
+    }
+  }
+  return loadImageFrame(url, signal);
+}
+
 async function loadViaBitmap(url: string, signal: AbortSignal): Promise<Drawable> {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);

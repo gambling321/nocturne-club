@@ -37,6 +37,8 @@ export type EngineOptions = {
   dpr: number;
   mode: string;
   idle: (cb: () => void) => void;
+  /** Called with the current global frame position (e.g. to download frames further ahead). */
+  onFocus?: (globalPosition: number, direction: 1 | -1) => void;
   onReady: () => void;
   onProgress: (fraction: number) => void;
   onFatal: (reason: string) => void;
@@ -235,6 +237,7 @@ export class LobbyEngine {
     this.nextHead = next ? nextOff : -1;
     const extra: number[] = [];
     if (next) for (let i = 0; i < Math.min(this.opts.prefetch, next.count); i++) extra.push(nextOff + i);
+    this.opts.onFocus?.(this.currentG, this.direction);
     this.store.focus(this.currentG, this.direction, extra);
     this.dbg = { index: loc.index, t: loc.t, frame: frameF, blend: loc.blend };
 

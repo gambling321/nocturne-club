@@ -6,7 +6,8 @@ import { Link } from "react-router-dom";
 import { frameUrl, type FramesManifest } from "./frames";
 import { LobbyEngine, type EngineChapter } from "./engine/engine";
 import { createFrameMap, buildLayout } from "./engine/mapping";
-import { loadImageFrame, type LoadFn } from "./engine/loader";
+import { decodeFrameBlob, loadImageFrame, type LoadFn } from "./engine/loader";
+import { FramePrefetcher } from "./engine/prefetch";
 import { createPlaceholderSource } from "./engine/placeholder";
 import { requestIdle, type DeviceProfile, type LobbyFlags } from "./engine/device";
 import { jumpToGames } from "./engine/jump";
@@ -82,6 +83,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
     for (const c of engineChapters) { offsets.push(total); total += c.count; }
 
     let load: LoadFn;
+    let prefetcher: FramePrefetcher | null = null;
     if (flags.failFrames) load = failingLoad();
     else if (mode === "placeholder") {
       load = createPlaceholderSource(
@@ -89,10 +91,32 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
         device.mobileSet ? { width: 560, height: 315 } : { width: 800, height: 450 },
       );
     } else {
-      load = (g, signal) => {
+      const urlOf = (g: number) => {
         let ci = 0;
         while (ci < offsets.length - 1 && g >= offsets[ci + 1]!) ci++;
-        return loadImageFrame(frameUrl(sets[ci]!, g - offsets[ci]!, BASE), signal);
+        return frameUrl(sets[ci]!, g - offsets[ci]!, BASE);
+      };
+      // Download the files far ahead (cheap, compressed); decode only a small window around the playhead.
+      const pf = new FramePrefetcher({
+        total,
+        url: urlOf,
+        ahead: device.constrained ? 60 : device.mobileSet ? 160 : 240,
+        behind: device.constrained ? 10 : 40,
+        concurrency: device.constrained ? 3 : device.mobileSet ? 6 : 8,
+        maxBytes: (device.constrained ? 12 : device.mobileSet ? 30 : 70) * 1024 * 1024,
+      });
+      prefetcher = pf;
+      if (import.meta.env.DEV) (window as unknown as { __ncPrefetch?: unknown }).__ncPrefetch = pf; // Messungen im Dev-Modus
+      load = async (g, signal) => {
+        const url = urlOf(g);
+        let blob: Blob;
+        try {
+          blob = await pf.take(g, signal);
+        } catch (error) {
+          if (signal.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+          return loadImageFrame(url, signal);
+        }
+        return decodeFrameBlob(blob, url, signal);
       };
     }
 
@@ -115,6 +139,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           dpr: device.dpr,
           mode: `${mode} · ${device.mobileSet ? "mobile" : "desktop"} set`,
           idle: requestIdle,
+          onFocus: prefetcher ? (g, dir) => prefetcher!.focus(g, dir) : undefined,
           onReady: () => setReady(true),
           onProgress: (f) => setLoadProgress(f),
           onFatal: (reason) => fatalRef.current(issues.frames(reason)),
@@ -123,6 +148,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
       );
       engine.start();
     } catch (error) {
+      prefetcher?.dispose();
       devLog?.("[lobby] Engine-Start fehlgeschlagen", error);
       const text = errorText(error);
       fatalRef.current(/canvas/i.test(text) ? issues.noCanvas(text) : issues.crash(`Start: ${text}`));
@@ -145,6 +171,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
     return () => {
       clearInterval(watchdog);
       engine.destroy();
+      prefetcher?.dispose();
       engineRef.current = null;
     };
   }, [chapters, sets, mode, device, flags.failFrames]);
