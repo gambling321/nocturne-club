@@ -63,6 +63,8 @@ export class FrameStore {
   get windowRange() { return { start: this.keepStart, end: this.keepEnd }; }
 
   has(index: number) { return this.decoded.has(index); }
+  /** decoded, or failed for good (then the film must not wait for it) */
+  settled(index: number) { return this.decoded.has(index) || this.failed.has(index) || index < 0 || index >= this.total; }
   get(index: number) { return this.decoded.get(index); }
 
   /** Nearest decoded frame within [lo, hi], searching outward from `index`. */

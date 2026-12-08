@@ -86,6 +86,8 @@ export class LobbyEngine {
   private debugAt = 0;
   private dbg = { index: 0, t: 0, frame: 0, blend: 0 };
   private drawnG = -1;
+  /** the film is behind the scroll position and waits for the next decoded frame */
+  private waiting = false;
 
   constructor(el: EngineElements, opts: EngineOptions) {
     this.el = el;
@@ -183,12 +185,28 @@ export class LobbyEngine {
       if (Math.abs(this.target - this.smooth) * this.rangePx < 0.35) this.smooth = this.target;
     }
 
-    if (this.dirty || this.smooth !== this.lastDrawnP) {
-      if (this.smooth !== this.lastDrawnP) this.direction = this.smooth >= this.lastDrawnP ? 1 : -1;
-      this.update(this.smooth);
-      this.lastDrawnP = this.smooth;
+    // The film never runs ahead of the loaded pictures: when scrolling faster than frames arrive,
+    // it plays on as fast as they come (picture and names stay together) instead of freezing.
+    // Far behind (more than a few screens): jump instead of playing a long way to catch up.
+    const lagPx = this.lastDrawnP < 0 ? 0 : Math.abs(this.smooth - this.lastDrawnP) * this.rangePx;
+    const jump = gapPx > this.viewH * 3 || lagPx > this.viewH * 6;
+    const shown = this.reachable(this.lastDrawnP, this.smooth, jump);
+    const moved = shown !== this.lastDrawnP;
+    if (jump && !moved && this.lastDrawnP >= 0) {
+      // Big jump whose picture is not there yet: keep the old picture (and its name) and load at the target.
+      const tg = this.frameAt(this.smooth);
+      const dir: 1 | -1 = this.smooth >= this.lastDrawnP ? 1 : -1;
+      this.opts.onFocus?.(tg, dir);
+      this.store.focus(tg, dir);
+    }
+    if (this.dirty || moved) {
+      if (moved && this.lastDrawnP >= 0) this.direction = shown >= this.lastDrawnP ? 1 : -1;
+      this.update(shown);
+      this.lastDrawnP = shown;
       this.dirty = false;
     }
+    // Waiting for pictures: sleep until the next one arrives (onFrame wakes us).
+    this.waiting = shown !== this.smooth && !moved;
 
     this.fpsFrames++;
     if (now - this.fpsAt >= 500) {
@@ -196,15 +214,43 @@ export class LobbyEngine {
       this.fpsFrames = 0;
       this.fpsAt = now;
     }
-    const active = this.smooth !== this.target || this.dirty;
+    const active = this.smooth !== this.target || this.dirty || (shown !== this.smooth && moved);
     this.writeDebug(now, !active);
     if (active) this.wake();
     else { this.last = 0; this.fpsFrames = 0; this.fpsAt = now; }
   };
 
+  /** Global frame index (fractional) shown at progress p. */
+  private frameAt(p: number) {
+    const chapters = this.opts.chapters;
+    const loc = locate(p, this.layout);
+    const ch = chapters[loc.index]!;
+    const first = loc.index > 0 && chapters[loc.index - 1]!.fadeVh === 0 && ch.count > 2 ? 1 : 0;
+    return this.offsets[loc.index]! + first + ch.map(loc.t) * (ch.count - 1 - first);
+  }
+
+  /** How far towards `to` the film can go with the pictures that are decoded. */
+  private reachable(from: number, to: number, jump: boolean) {
+    if (from < 0 || from === to || !this.renderer.hasDrawn || !this.opts.chapters.length) return to;
+    if (jump) {
+      const g = Math.round(this.frameAt(to));
+      return this.store.settled(g) || this.store.settled(g - 1) || this.store.settled(g + 1) ? to : from;
+    }
+    const steps = 40;
+    let ok = from;
+    for (let k = 1; k <= steps; k++) {
+      const p = from + ((to - from) * k) / steps;
+      const g = Math.round(this.frameAt(p));
+      if (this.store.settled(g) || this.store.settled(g - 1) || this.store.settled(g + 1)) ok = p;
+      else break;
+    }
+    return ok;
+  }
+
   private onFrame(i: number) {
     if (this.destroyed) return;
     this.checkReady();
+    if (this.waiting) { this.waiting = false; this.wake(); return; }
     const near = Math.abs(i - this.currentG) <= 2 || i === this.nextHead || !this.renderer.hasDrawn;
     if (near) { this.dirty = true; this.wake(); }
     else if (this.debugEl) this.wake();
