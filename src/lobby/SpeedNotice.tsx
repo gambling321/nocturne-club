@@ -1,25 +1,20 @@
-// Big notice in the middle of the screen the first time someone scrolls faster than the film can load.
+// Big notice in the middle of the screen the first time in a visit someone scrolls faster than the film can load.
 // Closes only with "Verstanden"; after that only the small hint in the corner appears.
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Gauge } from "lucide-react";
+import { readSession, writeSession } from "./engine/device";
 
-const KEY = "nc-speed-notice-seen";
+// Once per visit: sessionStorage is emptied when the tab / browser is closed,
+// so after closing and reopening the site the notice can come again.
+const KEY = "nc-speed-notice-visit";
 
 export function speedNoticeSeen() {
-  try {
-    return localStorage.getItem(KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readSession(KEY) === "1";
 }
 
 function markSeen() {
-  try {
-    localStorage.setItem(KEY, "1");
-  } catch {
-    /* private mode: it may come once more on the next visit */
-  }
+  writeSession(KEY, "1");
 }
 
 export function SpeedNotice({ onClose }: { onClose: () => void }) {
