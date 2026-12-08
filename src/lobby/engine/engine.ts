@@ -39,6 +39,8 @@ export type EngineOptions = {
   idle: (cb: () => void) => void;
   /** Called with the current global frame position (e.g. to download frames further ahead). */
   onFocus?: (globalPosition: number, direction: 1 | -1) => void;
+  /** true while the film is clearly behind the scroll position, false once it has caught up */
+  onLag?: (behind: boolean) => void;
   onReady: () => void;
   onProgress: (fraction: number) => void;
   onFatal: (reason: string) => void;
@@ -49,6 +51,9 @@ const DAMP = 0.14; // glättet das Mausrad, ohne nach dem Loslassen lange nachzu
 /** Fallback: show a decoded neighbour only if it is this close (frames), else keep the canvas. */
 const MAX_FALLBACK = 6;
 const READY_FRAMES = 24;
+/** "Too fast" when the film is this many frames behind the scroll position; cleared again below LAG_OFF. */
+const LAG_ON_FRAMES = 30;
+const LAG_OFF_FRAMES = 4;
 
 type StyleCache = { o: number };
 
@@ -88,6 +93,7 @@ export class LobbyEngine {
   private drawnG = -1;
   /** the film is behind the scroll position and waits for the next decoded frame */
   private waiting = false;
+  private lagging = false;
 
   constructor(el: EngineElements, opts: EngineOptions) {
     this.el = el;
@@ -207,6 +213,7 @@ export class LobbyEngine {
     }
     // Waiting for pictures: sleep until the next one arrives (onFrame wakes us).
     this.waiting = shown !== this.smooth && !moved;
+    this.reportLag();
 
     this.fpsFrames++;
     if (now - this.fpsAt >= 500) {
@@ -219,6 +226,18 @@ export class LobbyEngine {
     if (active) this.wake();
     else { this.last = 0; this.fpsFrames = 0; this.fpsAt = now; }
   };
+
+  /** Tells the page when the film clearly falls behind the scroll position (visitor scrolls too fast). */
+  private reportLag() {
+    if (!this.opts.onLag || !this.opts.chapters.length || !this.renderer.hasDrawn) return;
+    // smooth (not target): the normal wheel smoothing is not "too fast", only missing pictures are
+    const behind = Math.abs(this.frameAt(this.smooth) - this.currentG);
+    const next = this.lagging ? behind > LAG_OFF_FRAMES : behind > LAG_ON_FRAMES;
+    if (next !== this.lagging) {
+      this.lagging = next;
+      this.opts.onLag(next);
+    }
+  }
 
   /** Global frame index (fractional) shown at progress p. */
   private frameAt(p: number) {

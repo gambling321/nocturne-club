@@ -428,3 +428,46 @@
   .nc-hero-line i { transition: none; }
   .nc-hero-mark, .nc-hero-line, .nc-hero-down, .nc-hero-down svg { animation: none; }
 }
+
+/* ---------- "Bitte langsam scrollen" (only inside the film) ---------- */
+.nc-speed-hint {
+  position: absolute;
+  z-index: 4;
+  top: 16px;
+  left: var(--nc-cap-left);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  max-width: min(420px, calc(100% - var(--nc-cap-left) - 64px));
+  padding: 7px 12px;
+  border: 1px solid rgba(201, 164, 92, 0.28);
+  border-radius: 999px;
+  background: rgba(6, 8, 5, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--nc-muted, #b3ab98);
+  font: 500 var(--nc-text-xs, 0.8125rem)/1.35 var(--nc-sans, Inter, system-ui, sans-serif);
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, border-radius 220ms ease;
+}
+.nc-speed-hint svg { flex: none; color: var(--nc-brass, #c9a45c); }
+.nc-speed-hint.is-warn {
+  border-color: rgba(232, 168, 92, 0.85);
+  border-radius: 14px;
+  background: rgba(40, 22, 6, 0.86);
+  color: #f6e3c4;
+  animation: nc-hint-pulse 1.2s ease-in-out infinite;
+}
+.nc-speed-hint.is-warn svg { color: #f0a64c; }
+.nc-speed-hint strong { display: block; color: #ffd08a; font-weight: 700; letter-spacing: 0.04em; }
+@keyframes nc-hint-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 166, 76, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(240, 166, 76, 0.18); }
+}
+@media (max-width: 680px) {
+  .nc-speed-hint { top: 12px; max-width: calc(100% - var(--nc-cap-left) - 40px); font-size: 0.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-speed-hint, .nc-speed-hint.is-warn { transition: none; animation: none; }
+}

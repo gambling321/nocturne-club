@@ -1,7 +1,7 @@
 // Thin React layer over the scroll engine: renders the sticky stage + DOM captions,
 // creates the engine in an effect and lets it write styles directly (no per-frame state).
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight, Gauge, Mouse } from "lucide-react";
 import { Link } from "react-router-dom";
 import { frameUrl, type FramesManifest } from "./frames";
 import { LobbyEngine, type EngineChapter } from "./engine/engine";
@@ -52,6 +52,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   const [ready, setReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0);
   const [debug, setDebug] = useState(false);
+  const [tooFast, setTooFast] = useState(false);
 
   const chapters = manifest.chapters;
   const sets = useMemo(() => chapters.map((c) => (device.mobileSet ? c.mobile : c.desktop)), [chapters, device.mobileSet]);
@@ -84,6 +85,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
 
     let load: LoadFn;
     let prefetcher: FramePrefetcher | null = null;
+    let lagTimer = 0;
     if (flags.failFrames) load = failingLoad();
     else if (mode === "placeholder") {
       load = createPlaceholderSource(
@@ -140,6 +142,11 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           mode: `${mode} · ${device.mobileSet ? "mobile" : "desktop"} set`,
           idle: requestIdle,
           onFocus: prefetcher ? (g, dir) => prefetcher!.focus(g, dir) : undefined,
+          onLag: (behind) => {
+            window.clearTimeout(lagTimer);
+            if (behind) setTooFast(true);
+            else lagTimer = window.setTimeout(() => setTooFast(false), 1500); // stays a moment after catching up
+          },
           onReady: () => setReady(true),
           onProgress: (f) => setLoadProgress(f),
           onFatal: (reason) => fatalRef.current(issues.frames(reason)),
@@ -172,6 +179,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
       clearInterval(watchdog);
       engine.destroy();
       prefetcher?.dispose();
+      window.clearTimeout(lagTimer);
+      setTooFast(false);
       engineRef.current = null;
     };
   }, [chapters, sets, mode, device, flags.failFrames]);
@@ -231,6 +240,20 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
         <a className="nc-skip" href="#spiele" onClick={jumpToGames}>
           Direkt zu den Spielen <ArrowDown size={15} aria-hidden="true" />
         </a>
+
+        <div className={`nc-speed-hint ${tooFast ? "is-warn" : ""}`} role="status" aria-live="polite">
+          {tooFast ? (
+            <>
+              <Gauge size={16} aria-hidden="true" />
+              <span><strong>Du scrollst zu schnell</strong> Der Film lädt kurz nach – bitte langsamer scrollen.</span>
+            </>
+          ) : (
+            <>
+              <Mouse size={15} aria-hidden="true" />
+              <span>Bitte langsam scrollen</span>
+            </>
+          )}
+        </div>
 
         <div className="nc-captions">
           {chapters.map((c, i) => {
