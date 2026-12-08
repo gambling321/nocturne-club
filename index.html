@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#060805" />
+    <style>html{background:#060805}</style>
     <meta
       name="description"
       content="NOCTURNE CLUB – ein privater Spielabend mit Karten- und Tischspielen in ruhigem Tempo. Nur virtuelle Tokens: kein echtes Geld, keine Käufe."
@@ -18,6 +19,52 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="max-width:34rem;margin:18vh auto 0;padding:24px;font:16px/1.6 system-ui,sans-serif;color:#f1e9d8;background:#060805;text-align:center">
+        <p style="font:500 1.6rem Georgia,serif;letter-spacing:.3em;margin:0 0 1rem">NOCTURNE CLUB</p>
+        <p><strong>JavaScript ist ausgeschaltet.</strong></p>
+        <p>Die Website braucht JavaScript, um zu funktionieren. Wenn du eine Erweiterung wie NoScript oder einen
+          Skript-Blocker nutzt, erlaube bitte diese Seite und lade sie neu.</p>
+        <p style="color:#8a8372;font-size:13px">Code NC-00</p>
+      </div>
+    </noscript>
+    <script>
+      /* Startup watchdog (plain ES5 on purpose, so it also runs where the app itself cannot):
+         if the app has not rendered after 10 s, show why instead of a black page. */
+      (function () {
+        var errors = [];
+        var noModule = false;
+        window.__ncNoModule = function () { noModule = true; };
+        window.addEventListener("error", function (e) {
+          var t = e && e.target;
+          if (t && t !== window && (t.src || t.href)) errors.push("Datei nicht geladen: " + String(t.src || t.href).split("/").pop());
+          else if (e && e.message) errors.push(e.message + (e.filename ? " (" + String(e.filename).split("/").pop() + ":" + e.lineno + ")" : ""));
+          setTimeout(check, 1500);
+        }, true);
+        window.addEventListener("unhandledrejection", function (e) {
+          var r = e && e.reason;
+          errors.push("Promise: " + (r && r.message ? r.message : String(r)));
+        });
+        function check() {
+          var root = document.getElementById("root");
+          if (!root || root.childNodes.length || document.getElementById("nc-boot-msg")) return;
+          var why = noModule ? "Dein Browser ist zu alt für diese Website (keine JavaScript-Module)." :
+            errors.length ? "Beim Start ist ein Fehler passiert." : "Die Website ist nicht gestartet (keine Fehlermeldung – evtl. blockiert eine Erweiterung Skripte).";
+          var box = document.createElement("div");
+          box.id = "nc-boot-msg";
+          box.setAttribute("style", "max-width:36rem;margin:16vh auto 0;padding:24px;font:16px/1.6 system-ui,sans-serif;color:#f1e9d8;text-align:center");
+          var esc = function (v) { return String(v).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); };
+          box.innerHTML = "<p style=\"font:500 1.6rem Georgia,serif;letter-spacing:.3em;margin:0 0 1rem\">NOCTURNE CLUB</p>" +
+            "<p><strong>Die Website konnte auf diesem Gerät nicht starten.</strong></p><p>" + esc(why) + "</p>" +
+            (errors.length ? "<p style=\"font:13px/1.5 ui-monospace,monospace;color:#c9a45c;word-break:break-word\">" + esc(errors.slice(0, 3).join(" | ")) + "</p>" : "") +
+            "<p style=\"color:#8a8372;font-size:13px\">Code NC-10 · " + esc(navigator.userAgent) + "</p>" +
+            "<p><button onclick=\"location.reload()\" style=\"font:inherit;color:#060805;background:#c9a45c;border:0;padding:10px 18px;cursor:pointer\">Neu laden</button></p>";
+          document.body.appendChild(box);
+        }
+        setTimeout(check, 10000);
+      })();
+    </script>
+    <script nomodule>window.__ncNoModule && window.__ncNoModule();</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -56,7 +56,8 @@ export type ChapterLayout = {
   total: number;
 };
 
-export function buildLayout(scrollVh: number[], fadeVh = 45): ChapterLayout {
+/** `fadeVh`: one value for all chapters or one per chapter (0 = hard cut, for continuous footage). */
+export function buildLayout(scrollVh: number[], fadeVh: number | number[] = 45): ChapterLayout {
   const starts: number[] = [], ends: number[] = [], fades: number[] = [];
   let pos = 0;
   scrollVh.forEach((vh, i) => {
@@ -64,7 +65,8 @@ export function buildLayout(scrollVh: number[], fadeVh = 45): ChapterLayout {
     starts.push(pos);
     pos += len;
     ends.push(pos);
-    fades.push(i < scrollVh.length - 1 ? Math.min(fadeVh, len * 0.25) : 0);
+    const fade = Math.max(0, Array.isArray(fadeVh) ? (fadeVh[i] ?? 45) : fadeVh);
+    fades.push(i < scrollVh.length - 1 ? Math.min(fade, len * 0.25) : 0);
   });
   return { starts, ends, fades, total: pos };
 }

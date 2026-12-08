@@ -8,9 +8,10 @@ import { LobbyEngine, type EngineChapter } from "./engine/engine";
 import { createFrameMap, buildLayout } from "./engine/mapping";
 import { loadImageFrame, type LoadFn } from "./engine/loader";
 import { createPlaceholderSource } from "./engine/placeholder";
-import { readSession, requestIdle, writeSession, type DeviceProfile, type LobbyFlags } from "./engine/device";
+import { requestIdle, type DeviceProfile, type LobbyFlags } from "./engine/device";
 import { jumpToGames } from "./engine/jump";
-import { Intro } from "./Intro";
+import { errorText, issues, type LobbyIssue } from "./engine/issue";
+import { Hero } from "./Hero";
 import "./lobby.css";
 
 export type FrameMode = "frames" | "placeholder";
@@ -20,13 +21,14 @@ type Props = {
   mode: FrameMode;
   device: DeviceProfile;
   flags: LobbyFlags;
-  /** Called when the film cannot work (too many failed frames, no canvas). Parent shows StaticLobby. */
-  onFatal: (reason: string) => void;
+  /** Called when the film cannot work (too many failed frames, no canvas, nothing shown). Parent shows StaticLobby with the reason. */
+  onFatal: (issue: LobbyIssue) => void;
 };
 
-const INTRO_KEY = "nc-intro-seen";
 const BASE = import.meta.env.BASE_URL;
 const devLog = import.meta.env.DEV ? (...args: unknown[]) => console.warn(...args) : undefined;
+/** Visible time without a single drawn frame after which the film gives up (NC-07). */
+const WATCHDOG_MS = 25000;
 
 function failingLoad(): LoadFn {
   return () => Promise.reject(new Error("Testfehler (?lobby=failframes)"));
@@ -49,20 +51,15 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   const [ready, setReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0);
   const [debug, setDebug] = useState(false);
-  const [playIntro] = useState(() => flags.intro || readSession(INTRO_KEY) !== "1");
 
   const chapters = manifest.chapters;
   const sets = useMemo(() => chapters.map((c) => (device.mobileSet ? c.mobile : c.desktop)), [chapters, device.mobileSet]);
   const totalVh = useMemo(() => chapters.reduce((n, c) => n + c.scrollVh, 0), [chapters]);
   const ticks = useMemo(() => {
-    const layout = buildLayout(chapters.map((c) => c.scrollVh));
+    const layout = buildLayout(chapters.map((c) => c.scrollVh), chapters.map((c) => c.fadeVh));
     return layout.starts.slice(1).map((s) => s / layout.total);
   }, [chapters]);
   const firstFrame = mode === "frames" && sets[0] ? frameUrl(sets[0], 0, BASE) : undefined;
-
-  useEffect(() => {
-    if (playIntro) writeSession(INTRO_KEY, "1");
-  }, [playIntro]);
 
   useEffect(() => {
     const root = rootRef.current, stage = stageRef.current, canvas = canvasRef.current;
@@ -73,6 +70,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
       title: c.title,
       count: sets[i]!.count,
       scrollVh: c.scrollVh,
+      fadeVh: c.fadeVh,
       map: createFrameMap(c.holds, c.speed),
       captionIn: c.captionIn,
       captionOut: c.captionOut,
@@ -110,7 +108,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
         {
           chapters: engineChapters,
           load,
-          budget: device.constrained ? 40 : device.mobileSet ? 70 : 64, // 64 x 1600px-Frames ≈ 370 MB statt ≈ 800 MB bei 140
+          // Full-HD-Frame ≈ 8 MB, Mobil (960px) ≈ 2 MB im Speicher: 64 × Full HD ≈ 530 MB, schwache Geräte 40 ≈ 330 MB.
+          budget: device.constrained ? 40 : device.mobileSet ? 90 : device.lowEnd ? 40 : 64,
           concurrency: mode === "placeholder" ? 2 : device.mobileSet ? 4 : 6,
           prefetch: device.mobileSet ? 6 : 12,
           dpr: device.dpr,
@@ -118,18 +117,33 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           idle: requestIdle,
           onReady: () => setReady(true),
           onProgress: (f) => setLoadProgress(f),
-          onFatal: (reason) => fatalRef.current(reason),
+          onFatal: (reason) => fatalRef.current(issues.frames(reason)),
           log: devLog,
         },
       );
       engine.start();
     } catch (error) {
       devLog?.("[lobby] Engine-Start fehlgeschlagen", error);
-      fatalRef.current("Engine konnte nicht starten");
+      const text = errorText(error);
+      fatalRef.current(/canvas/i.test(text) ? issues.noCanvas(text) : issues.crash(`Start: ${text}`));
       return;
     }
     engineRef.current = engine;
+
+    // Watchdog: count only time the tab is visible (background tabs pause loading and drawing).
+    let visibleMs = 0;
+    const watchdog = window.setInterval(() => {
+      const health = engine.health();
+      if (health.drawn) { clearInterval(watchdog); return; }
+      if (document.visibilityState === "visible") visibleMs += 1000;
+      if (visibleMs < WATCHDOG_MS) return;
+      clearInterval(watchdog);
+      const detail = `geladen: ${health.loaded}, fehlgeschlagen: ${health.failed}${health.lastError ? `, letzter Fehler: ${health.lastError}` : ""}`;
+      fatalRef.current(issues.timeout(detail));
+    }, 1000);
+    if (import.meta.env.DEV) (window as unknown as { __ncEngine?: unknown }).__ncEngine = engine; // Messungen im Dev-Modus
     return () => {
+      clearInterval(watchdog);
       engine.destroy();
       engineRef.current = null;
     };
@@ -153,6 +167,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   }, [debug]);
 
   return (
+    <>
+    <Hero ready={ready} progress={loadProgress} />
     <section
       ref={rootRef}
       className="nc-film"
@@ -191,11 +207,10 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
 
         <div className="nc-captions">
           {chapters.map((c, i) => {
-            const Heading = i === 0 ? "h1" : "h2";
             const isLast = i === chapters.length - 1;
             return (
               <div key={c.id} className="nc-caption" ref={(el) => { captionRefs.current[i] = el; }}>
-                <Heading className="nc-caption-title">{c.title}</Heading>
+                <h2 className="nc-caption-title">{c.title}</h2>
                 {c.caption && <p className="nc-caption-text">{c.caption}</p>}
                 {c.route ? (
                   <Link className="nc-caption-link" to={c.route}>
@@ -218,8 +233,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
 
         {debug && <pre ref={debugRef} className="nc-debug" />}
       </div>
-      <Intro play={playIntro} ready={ready} progress={loadProgress} />
     </section>
+    </>
   );
 }
 

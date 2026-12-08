@@ -1,5 +1,17 @@
 {
   "version": 1,
+  "order": [
+    "intro",
+    "blackjack",
+    "baccarat",
+    "dragontiger",
+    "hilo",
+    "roulette",
+    "slots",
+    "dice",
+    "plinko",
+    "arrival"
+  ],
   "chapters": [
     {
       "id": "intro",
@@ -10,25 +22,26 @@
       "desktop": {
         "path": "frames/intro/desktop",
         "pattern": "in_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "count": 191,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/intro/mobile",
         "pattern": "in_%04d.webp",
-        "count": 168,
-        "width": 800
+        "count": 191,
+        "width": 960
       },
-      "scrollVh": 500,
+      "scrollVh": 450,
       "holds": [
         {
           "from": 0,
-          "to": 0.1
+          "to": 0.08
         }
       ],
       "captionIn": 0.15,
       "captionOut": 0.8,
-      "poster": "frames/intro/desktop/in_0001.webp"
+      "poster": "frames/intro/desktop/in_0001.webp",
+      "fadeVh": 0
     },
     {
       "id": "blackjack",
@@ -39,36 +52,119 @@
       "desktop": {
         "path": "frames/blackjack/desktop",
         "pattern": "bj_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "count": 335,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/blackjack/mobile",
         "pattern": "bj_%04d.webp",
-        "count": 168,
-        "width": 800
+        "count": 335,
+        "width": 960
       },
       "scrollVh": 900,
-      "holds": [
-        {
-          "from": 0,
-          "to": 0.1
-        },
-        {
-          "from": 0.92,
-          "to": 1
-        }
-      ],
+      "holds": [],
       "speed": [
         {
-          "from": 0.35,
+          "from": 0.33,
+          "to": 0.62,
+          "factor": 0.45
+        }
+      ],
+      "captionIn": 0.15,
+      "captionOut": 0.85,
+      "poster": "frames/blackjack/desktop/bj_0001.webp",
+      "cover": "frames/blackjack/desktop/bj_0169.webp",
+      "fadeVh": 0
+    },
+    {
+      "id": "baccarat",
+      "game": "Baccarat",
+      "route": "/baccarat",
+      "title": "Baccarat",
+      "caption": "Ein Bogen aus Karten, eine ruhige Hand.",
+      "desktop": {
+        "path": "frames/baccarat/desktop",
+        "pattern": "bc_%04d.webp",
+        "count": 191,
+        "width": 1920
+      },
+      "mobile": {
+        "path": "frames/baccarat/mobile",
+        "pattern": "bc_%04d.webp",
+        "count": 191,
+        "width": 960
+      },
+      "scrollVh": 550,
+      "holds": [],
+      "speed": [
+        {
+          "from": 0.3,
           "to": 0.7,
-          "factor": 0.4
+          "factor": 0.6
+        },
+        {
+          "from": 0.74,
+          "to": 0.84,
+          "factor": 3
         }
       ],
       "captionIn": 0.2,
-      "captionOut": 0.82,
-      "poster": "frames/blackjack/desktop/bj_0001.webp"
+      "captionOut": 0.8,
+      "poster": "frames/baccarat/desktop/bc_0001.webp",
+      "cover": "frames/baccarat/desktop/bc_0099.webp",
+      "fadeVh": 0
+    },
+    {
+      "id": "dragontiger",
+      "game": "Dragon Tiger",
+      "route": "/dragon-tiger",
+      "title": "Dragon Tiger",
+      "caption": "Zwei Karten, ein kurzes Duell.",
+      "desktop": {
+        "path": "frames/dragontiger/desktop",
+        "pattern": "dt_%04d.webp",
+        "count": 191,
+        "width": 1920
+      },
+      "mobile": {
+        "path": "frames/dragontiger/mobile",
+        "pattern": "dt_%04d.webp",
+        "count": 191,
+        "width": 960
+      },
+      "scrollVh": 450,
+      "holds": [],
+      "captionIn": 0.2,
+      "captionOut": 0.8,
+      "poster": "frames/dragontiger/desktop/dt_0001.webp",
+      "cover": "frames/dragontiger/desktop/dt_0015.webp",
+      "fadeVh": 0
+    },
+    {
+      "id": "hilo",
+      "game": "Hi-Lo",
+      "route": "/hilo",
+      "title": "Hi-Lo",
+      "caption": "Höher oder tiefer – Karte für Karte.",
+      "desktop": {
+        "path": "frames/hilo/desktop",
+        "pattern": "hl_%04d.webp",
+        "count": 191,
+        "width": 1920
+      },
+      "mobile": {
+        "path": "frames/hilo/mobile",
+        "pattern": "hl_%04d.webp",
+        "count": 191,
+        "width": 960
+      },
+      "scrollVh": 450,
+      "holds": [],
+      "captionIn": 0.2,
+      "captionOut": 0.8,
+      "poster": "frames/hilo/desktop/hl_0001.webp",
+      "cover": "frames/hilo/desktop/hl_0079.webp",
+      "fadeVh": 0
     },
     {
       "id": "roulette",
@@ -78,70 +174,56 @@
       "caption": "Die Kugel dreht ihre Runden, du lehnst dich zurück.",
       "desktop": {
         "path": "frames/roulette/desktop",
-        "pattern": "ro_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "pattern": "rl_%04d.webp",
+        "count": 239,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/roulette/mobile",
-        "pattern": "ro_%04d.webp",
-        "count": 168,
-        "width": 800
+        "pattern": "rl_%04d.webp",
+        "count": 239,
+        "width": 960
       },
-      "scrollVh": 600,
-      "holds": [
-        {
-          "from": 0,
-          "to": 0.08
-        },
-        {
-          "from": 0.94,
-          "to": 1
-        }
-      ],
+      "scrollVh": 550,
+      "holds": [],
       "speed": [
         {
           "from": 0.4,
           "to": 0.65,
-          "factor": 0.5
+          "factor": 0.6
         }
       ],
       "captionIn": 0.2,
-      "captionOut": 0.78,
-      "poster": "frames/roulette/desktop/ro_0001.webp"
+      "captionOut": 0.8,
+      "poster": "frames/roulette/desktop/rl_0001.webp",
+      "cover": "frames/roulette/desktop/rl_0119.webp",
+      "fadeVh": 0
     },
     {
       "id": "slots",
       "game": "Slots",
       "route": "/slots",
       "title": "Slots",
-      "caption": "Leuchtende Walzen und ein leises Klicken.",
+      "caption": "Ein Hebel, drei Walzen, ein leises Klicken.",
       "desktop": {
         "path": "frames/slots/desktop",
         "pattern": "sl_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "count": 239,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/slots/mobile",
         "pattern": "sl_%04d.webp",
-        "count": 168,
-        "width": 800
+        "count": 239,
+        "width": 960
       },
       "scrollVh": 550,
-      "holds": [
-        {
-          "from": 0,
-          "to": 0.08
-        },
-        {
-          "from": 0.94,
-          "to": 1
-        }
-      ],
+      "holds": [],
       "captionIn": 0.2,
-      "captionOut": 0.78,
-      "poster": "frames/slots/desktop/sl_0001.webp"
+      "captionOut": 0.8,
+      "poster": "frames/slots/desktop/sl_0001.webp",
+      "cover": "frames/slots/desktop/sl_0119.webp",
+      "fadeVh": 0
     },
     {
       "id": "dice",
@@ -151,30 +233,23 @@
       "caption": "Ein Wurf, ein Moment der Stille.",
       "desktop": {
         "path": "frames/dice/desktop",
-        "pattern": "di_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "pattern": "dc_%04d.webp",
+        "count": 239,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/dice/mobile",
-        "pattern": "di_%04d.webp",
-        "count": 168,
-        "width": 800
+        "pattern": "dc_%04d.webp",
+        "count": 239,
+        "width": 960
       },
-      "scrollVh": 550,
-      "holds": [
-        {
-          "from": 0,
-          "to": 0.08
-        },
-        {
-          "from": 0.94,
-          "to": 1
-        }
-      ],
+      "scrollVh": 500,
+      "holds": [],
       "captionIn": 0.2,
-      "captionOut": 0.78,
-      "poster": "frames/dice/desktop/di_0001.webp"
+      "captionOut": 0.8,
+      "poster": "frames/dice/desktop/dc_0001.webp",
+      "cover": "frames/dice/desktop/dc_0079.webp",
+      "fadeVh": 0
     },
     {
       "id": "plinko",
@@ -185,47 +260,40 @@
       "desktop": {
         "path": "frames/plinko/desktop",
         "pattern": "pl_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "count": 239,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/plinko/mobile",
         "pattern": "pl_%04d.webp",
-        "count": 168,
-        "width": 800
+        "count": 239,
+        "width": 960
       },
-      "scrollVh": 550,
-      "holds": [
-        {
-          "from": 0,
-          "to": 0.08
-        },
-        {
-          "from": 0.94,
-          "to": 1
-        }
-      ],
+      "scrollVh": 500,
+      "holds": [],
       "captionIn": 0.2,
-      "captionOut": 0.78,
-      "poster": "frames/plinko/desktop/pl_0001.webp"
+      "captionOut": 0.8,
+      "poster": "frames/plinko/desktop/pl_0001.webp",
+      "cover": "frames/plinko/desktop/pl_0119.webp",
+      "fadeVh": 0
     },
     {
       "id": "arrival",
       "game": "Ankunft",
       "route": "",
       "title": "Der Abend gehört dir",
-      "caption": "Alle Spiele warten unten auf dich. Alles mit Spielgeld.",
+      "caption": "Alle Spiele findest du weiter unten. Gespielt wird nur mit virtuellen Tokens.",
       "desktop": {
         "path": "frames/arrival/desktop",
         "pattern": "ar_%04d.webp",
-        "count": 168,
-        "width": 1600
+        "count": 191,
+        "width": 1920
       },
       "mobile": {
         "path": "frames/arrival/mobile",
         "pattern": "ar_%04d.webp",
-        "count": 168,
-        "width": 800
+        "count": 191,
+        "width": 960
       },
       "scrollVh": 450,
       "holds": [
@@ -236,7 +304,8 @@
       ],
       "captionIn": 0.25,
       "captionOut": 1,
-      "poster": "frames/arrival/desktop/ar_0001.webp"
+      "poster": "frames/arrival/desktop/ar_0001.webp",
+      "fadeVh": 0
     }
   ]
 }

@@ -1,13 +1,23 @@
 import { useRef, useState } from "react";
 import { BetControls } from "../components/BetControls";
 import { GameLayout } from "../components/GameLayout";
-import { PlayingCard, type CardData } from "../components/PlayingCard";
+import type { CardData } from "../components/PlayingCard";
 import { ResultBanner, type ResultKind } from "../components/ResultBanner";
 import { SessionHistory } from "../components/SessionHistory";
 import { useTokens } from "../context/TokenContext";
 import { formatTokens, payoutFor, sleep } from "../lib/format";
 import { securePick } from "../lib/random";
 import type { HistoryItem } from "../types";
+import { CARD_SCALE, CHIP_SCALE, mySeat, tables, type Pt } from "../tables/layout";
+import { Badge, BetField, ChipStack, SeatTag, TableCard, TableStage } from "../tables/TableStage";
+
+const L = tables.baccarat;
+const seat = mySeat(L.seats);
+const cardW = L.card[0] * CARD_SCALE;
+const chipW = L.chip * CHIP_SCALE;
+// third card lies sideways on the outer side of the box
+const cardSpot = (box: Pt, index: number): Pt => [box[0] + (index === 2 ? (box[0] < 50 ? -1.6 : 1.6) : index - 0.5) * cardW * 1.12, box[1] - 1.6];
+const chipSpot = (on: BaccaratBet): Pt => on === "player" ? seat.player : on === "banker" ? seat.banker : seat.tie;
 
 type BaccaratBet = "player" | "banker" | "tie";
 type BaccaratCard = CardData & { value: number };
@@ -86,6 +96,11 @@ export function Baccarat() {
     message: "Wähle Spieler, Bank oder Unentschieden und eröffne die nächste Coup-Runde.",
   });
   const historyId = useRef(0);
+  const [round, setRound] = useState(0);
+  const [stake, setStake] = useState<{ amount: number; on: BaccaratBet } | null>(null);
+  const [fate, setFate] = useState<"none" | "won" | "lost">("none");
+  const [winAmount, setWinAmount] = useState(0);
+  const [result, setResult] = useState<BaccaratBet | null>(null);
 
   const pushHistory = (item: Omit<HistoryItem, "id">) => {
     historyId.current += 1;
@@ -104,7 +119,12 @@ export function Baccarat() {
     }
 
     const round = dealRound();
-    const delay = prefersReducedMotion() ? 35 : 300;
+    const delay = prefersReducedMotion() ? 35 : 480;
+    setRound((value) => value + 1);
+    setStake({ amount: bet, on: selection });
+    setFate("none");
+    setWinAmount(0);
+    setResult(null);
     setPlayerCards([]);
     setBankerCards([]);
     setIsDealing(true);
@@ -126,6 +146,9 @@ export function Baccarat() {
     const multiplier = selection === "player" ? 2 : selection === "banker" ? 1.95 : 9;
     const payout = won ? payoutFor(bet, multiplier) : 0;
     if (payout > 0) credit(payout);
+    setResult(round.winner);
+    setFate(won ? "won" : "lost");
+    setWinAmount(payout - bet);
     const change = payout - bet;
     const kind: ResultKind = won ? "win" : "loss";
     pushHistory({
@@ -145,6 +168,7 @@ export function Baccarat() {
 
   return (
     <GameLayout
+      wide
       eyebrow="SALON-TISCH · 07"
       title="Baccarat"
       description="Setze auf Spieler, Bank oder Gleichstand und erlebe einen klassischen Coup mit transparenten Auszahlungen."
@@ -157,45 +181,39 @@ export function Baccarat() {
         </ul>
       )}
     >
-      <div className="baccarat-table game-table-inner">
-        <div className="baccarat-hands" aria-label="Baccarat Karten">
-          <section className="baccarat-hand player-hand">
-            <div className="hand-heading"><span>SPIELER</span><strong>{playerCards.length ? handTotal(playerCards) : "–"}</strong></div>
-            <div className="card-row">
-              {playerCards.length ? playerCards.map((card, index) => <PlayingCard key={`p-${index}-${card.rank}-${card.suit}`} {...card} />) : <div className="card-placeholder">Bereit</div>}
-            </div>
-          </section>
-          <span className="versus-mark" aria-hidden="true">VS</span>
-          <section className="baccarat-hand banker-hand">
-            <div className="hand-heading"><span>BANK</span><strong>{bankerCards.length ? handTotal(bankerCards) : "–"}</strong></div>
-            <div className="card-row">
-              {bankerCards.length ? bankerCards.map((card, index) => <PlayingCard key={`b-${index}-${card.rank}-${card.suit}`} {...card} />) : <div className="card-placeholder">Bereit</div>}
-            </div>
-          </section>
-        </div>
+      <div className="tbl-game">
+        <TableStage image={L.image} w={L.w} h={L.h} label="Baccarat-Tisch von oben" focusX={50} crop={[0, 9, 100, 77]}>
+          {L.seats.map((s, index) => s === seat ? null : <SeatTag key={index} p={s.player} dy={5} />)}
+          <SeatTag p={seat.player} mine dy={5.5} />
 
-        <div className="baccarat-bets" role="radiogroup" aria-label="Baccarat Tipp">
-          {(Object.keys(BET_LABELS) as BaccaratBet[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={selection === option}
-              className={`baccarat-bet ${option} ${selection === option ? "selected" : ""}`}
-              disabled={isDealing}
-              onClick={() => setSelection(option)}
-            >
-              <strong>{BET_LABELS[option]}</strong><span>{PAYOUTS[option]}</span>
-            </button>
+          {bankerCards.map((card, index) => (
+            <TableCard key={`b${round}-${index}`} card={card} p={cardSpot(L.bankerBox, index)} from={L.shoe} width={cardW} rotate={index === 2 ? 90 : 0} />
           ))}
-        </div>
+          {playerCards.map((card, index) => (
+            <TableCard key={`p${round}-${index}`} card={card} p={cardSpot(L.playerBox, index)} from={L.shoe} width={cardW} rotate={index === 2 ? 90 : 0} />
+          ))}
+          <Badge p={[L.bankerBox[0], L.bankerBox[1] + 6.4]} tone={result === "banker" ? "win" : "neutral"}>{bankerCards.length ? `Bank · ${handTotal(bankerCards)}` : "Bank"}</Badge>
+          <Badge p={[L.playerBox[0], L.playerBox[1] + 6.4]} tone={result === "player" ? "win" : "neutral"}>{playerCards.length ? `Spieler · ${handTotal(playerCards)}` : "Spieler"}</Badge>
+
+          <BetField p={seat.player} size={6.4} aspect={1.9} round={false} selected={selection === "player"} disabled={isDealing} onClick={() => setSelection("player")} label="Auf Spieler setzen, Auszahlung 2,00-fach">Spieler<small>×2,00</small></BetField>
+          <BetField p={seat.banker} size={6} aspect={1.9} round={false} selected={selection === "banker"} disabled={isDealing} onClick={() => setSelection("banker")} label="Auf Bank setzen, Auszahlung 1,95-fach">Bank<small>×1,95</small></BetField>
+          <BetField p={seat.tie} size={6} aspect={2.4} selected={selection === "tie"} disabled={isDealing} onClick={() => setSelection("tie")} label="Auf Unentschieden setzen, Auszahlung 9-fach">Unent.<small>×9,00</small></BetField>
+
+          {stake && (
+            <ChipStack key={`stake-${round}-${fate}`} p={fate === "lost" ? L.rack : chipSpot(stake.on)} from={fate === "lost" ? chipSpot(stake.on) : [chipSpot(stake.on)[0], 100]} amount={stake.amount} size={chipW} leave={fate === "lost"} label={fate !== "lost"} />
+          )}
+          {stake && fate === "won" && winAmount > 0 && (
+            <ChipStack key={`win-${round}`} p={[chipSpot(stake.on)[0] + chipW * 1.3, chipSpot(stake.on)[1]]} from={L.rack} amount={winAmount} size={chipW} win />
+          )}
+        </TableStage>
+        <p className="tbl-hint">Tippe auf Spieler, Bank oder Unentschieden an deinem Platz, um deinen Tipp zu wählen.</p>
 
         <ResultBanner kind={feedback.kind}>{feedback.message}</ResultBanner>
 
         <div className="game-controls">
           <BetControls bet={bet} onBetChange={updateBet} balance={balance} disabled={isDealing} label={`Einsatz auf ${BET_LABELS[selection]}`} />
           <button type="button" className="game-action primary full-width" disabled={isDealing || balance < 1} onClick={() => void deal()}>
-            {isDealing ? "Karten werden ausgeteilt …" : `${formatTokens(bet)} TOKEN setzen`}
+            {isDealing ? "Karten werden ausgeteilt …" : `${formatTokens(bet)} TOKEN auf ${BET_LABELS[selection]} setzen`}
           </button>
         </div>
 

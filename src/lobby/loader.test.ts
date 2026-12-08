@@ -48,8 +48,8 @@ describe("FrameStore (Speicherfenster)", () => {
     await settle(40);
     expect(store.decodedCount).toBe(30);
     const { start, end } = store.windowRange;
-    expect(start).toBe(285);
-    expect(end).toBe(315);
+    expect(start).toBe(291); // Fenster läuft 6 Bilder (20 %) in Scrollrichtung voraus
+    expect(end).toBe(321);
     store.dispose();
     expect(store.decodedCount).toBe(0);
   });

@@ -8,6 +8,10 @@ import { useTokens } from "../context/TokenContext";
 import { formatTokens, payoutFor, sleep } from "../lib/format";
 import { secureInt, securePick } from "../lib/random";
 import type { HistoryItem } from "../types";
+import { tables } from "../tables/layout";
+import { at, TableStage } from "../tables/TableStage";
+
+const L = tables.slots;
 
 const SLOT_SYMBOLS = [
   { id: "spark", glyph: "✦", name: "Stern", multiplier: 6 },
@@ -39,7 +43,8 @@ export function Slots() {
     SLOT_SYMBOLS[2],
   ]);
   const [isSpinning, setIsSpinning] = useState(false);
-  const [stoppedReels, setStoppedReels] = useState<number[]>([]);
+  const [spinId, setSpinId] = useState(0);
+  const [strips, setStrips] = useState<SlotSymbol[][]>(() => [[SLOT_SYMBOLS[0]], [SLOT_SYMBOLS[1]], [SLOT_SYMBOLS[2]]]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [message, setMessage] = useState("Drei Walzen, eine Gewinnlinie.");
   const [resultKind, setResultKind] = useState<ResultKind>("neutral");
@@ -65,7 +70,6 @@ export function Slots() {
     }
 
     setIsSpinning(true);
-    setStoppedReels([]);
     setResultKind("neutral");
     setMessage("Die Walzen drehen sich …");
     const finalReels: SlotSymbol[] = [
@@ -73,8 +77,14 @@ export function Slots() {
       securePick(SLOT_SYMBOLS),
       securePick(SLOT_SYMBOLS),
     ];
+    setStrips((current) => finalReels.map((symbol, index) => [
+      current[index]![current[index]!.length - 1]!,
+      ...Array.from({ length: 14 + index * 4 }, () => securePick(SLOT_SYMBOLS)),
+      symbol,
+    ]));
+    setSpinId((value) => value + 1);
     setReels(finalReels);
-    await sleep(3600);
+    await sleep(2700);
     const outcome = resultFor(finalReels);
     const payout = outcome.multiplier > 0 ? payoutFor(stake, outcome.multiplier) : 0;
     const net = payout - stake;
@@ -98,6 +108,7 @@ export function Slots() {
 
   return (
     <GameLayout
+      wide
       eyebrow="NOCTURNE REELS"
       title="Slot Machine"
       description="Drei animierte Walzen mit einer transparenten, einzelnen Gewinnlinie."
@@ -109,40 +120,58 @@ export function Slots() {
         </ul>
       )}
     >
-      <div className="slots-table">
-        <div className={`slot-machine ${isSpinning ? "is-spinning" : ""}`} aria-label="Drei Slot-Walzen">
-          <div className="slot-machine-top"><span>NOCTURNE</span><strong>REELS</strong></div>
-          <div className="slot-reels" aria-live="polite">
-            {reels.map((symbol, index) => (
-              <div className={`slot-reel ${isSpinning ? "rolling" : ""} ${stoppedReels.includes(index) ? "stopped" : ""}`} key={`${symbol.id}-${index}`}>
-                {isSpinning ? <motion.div className="slot-reel-strip" initial={{ y: 0 }} animate={{ y: [0, "-68%", "-76%", "-80%"] }} transition={{ duration: 2.6 + index * 0.5, times: [0, 0.45, 0.78, 1], ease: ["linear", "easeOut", "easeOut"] }} style={{ "--stop-offset": "calc(-12 * var(--slot-symbol-height))" } as import("react").CSSProperties}>{Array.from({ length: 15 }, (_, stripIndex) => { const item = stripIndex === 12 ? symbol : SLOT_SYMBOLS[(stripIndex + index) % SLOT_SYMBOLS.length]!; return <span key={stripIndex} aria-hidden="true">{item.glyph}<small>{item.name}</small></span>; })}</motion.div> : <><span aria-hidden="true">{symbol.glyph}</span><small>{symbol.name}</small></>}
+      <div className="slots-cabinet-layout">
+        <div className="slots-machine-col">
+          <TableStage image={L.image} w={L.w} h={L.h} label="Slotmaschine" minWidth={240} crop={[0, 1.5, 100, 60]} className="slots-stage">
+            <div className={`slot-window ${resultKind === "win" && !isSpinning ? "is-win" : ""}`} style={{ left: `${L.window[0]}%`, top: `${L.window[1]}%`, width: `${L.window[2]}%`, height: `${L.window[3]}%` }} aria-live="polite">
+              {reels.map((symbol, index) => (
+                <div className="slot-reel3d" key={index}>
+                  <motion.div
+                    key={`${spinId}-${index}`}
+                    className="slot-strip"
+                    initial={{ y: "0%" }}
+                    animate={{ y: `${-((strips[index]!.length - 1) / strips[index]!.length) * 100}%` }}
+                    transition={{ duration: spinId ? 1.5 + index * 0.55 : 0, ease: [0.16, 0.62, 0.24, 1.04] }}
+                    style={{ height: `${strips[index]!.length * 66.667}%` }}
+                  >
+                    {strips[index]!.map((item, k) => (
+                      <span key={k} className={`slot-sym ${item.id}`} style={{ height: `${100 / strips[index]!.length}%` }} aria-hidden={k !== strips[index]!.length - 1}>
+                        {item.glyph}
+                      </span>
+                    ))}
+                  </motion.div>
+                  <span className="sr-only">{symbol.name}</span>
+                </div>
+              ))}
+              <i className="slot-payline" aria-hidden="true" />
+            </div>
+            <button type="button" className="slot-lever-hit" style={at(L.lever, -1, 0)} onClick={spin} disabled={isSpinning || balance < 1 || bet > balance} aria-label="Am Hebel ziehen und drehen" />
+          </TableStage>
+        </div>
+
+        <div className="slots-side">
+          <ResultBanner kind={resultKind}>{message}</ResultBanner>
+
+          <div className="game-action-area">
+            <BetControls bet={bet} onBetChange={setBet} balance={balance} disabled={isSpinning} />
+            <button className="primary-action" type="button" onClick={spin} disabled={isSpinning || balance < 1 || bet > balance}>
+              {isSpinning ? "Walzen drehen …" : `${formatTokens(bet)} TOKEN · Drehen`}
+            </button>
+          </div>
+
+          <section className="slot-paytable" aria-label="Auszahlungstabelle">
+            <div className="paytable-heading"><span>3 gleiche</span><span>Auszahlung</span></div>
+            {SLOT_SYMBOLS.map((symbol) => (
+              <div className="paytable-row" key={symbol.id}>
+                <span><i aria-hidden="true" className={`slot-sym-inline ${symbol.id}`}>{symbol.glyph}</i> {symbol.name}</span><strong>{symbol.multiplier}×</strong>
               </div>
             ))}
-          </div>
-          <div className="slot-payline" aria-hidden="true"><span>GEWINNLINIE</span></div>
+            <div className="paytable-row subtle"><span>2 gleiche Symbole</span><strong>1,5×</strong></div>
+          </section>
         </div>
-
-        <ResultBanner kind={resultKind}>{message}</ResultBanner>
-
-        <section className="slot-paytable" aria-label="Auszahlungstabelle">
-          <div className="paytable-heading"><span>3 gleiche</span><span>Auszahlung</span></div>
-          {SLOT_SYMBOLS.map((symbol) => (
-            <div className="paytable-row" key={symbol.id}>
-              <span><i aria-hidden="true">{symbol.glyph}</i> {symbol.name}</span><strong>{symbol.multiplier}×</strong>
-            </div>
-          ))}
-          <div className="paytable-row subtle"><span>2 gleiche Symbole</span><strong>1,5×</strong></div>
-        </section>
-
-        <div className="game-action-area">
-          <BetControls bet={bet} onBetChange={setBet} balance={balance} disabled={isSpinning} />
-          <button className="primary-action" type="button" onClick={spin} disabled={isSpinning || balance < 1 || bet > balance}>
-            {isSpinning ? "Walzen drehen …" : `${formatTokens(bet)} TOKEN · Drehen`}
-          </button>
-        </div>
-
-        <SessionHistory items={history} />
       </div>
+
+      <SessionHistory items={history} />
     </GameLayout>
   );
 }

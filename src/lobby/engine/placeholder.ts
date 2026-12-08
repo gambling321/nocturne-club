@@ -25,6 +25,8 @@ export const placeholderManifest: FramesManifest = {
     desktop: set(s.id),
     mobile: { ...set(s.id), width: 560 },
     poster: "",
+    cover: "",
+    fadeVh: 45,
     focusX: 0.5,
     focusY: 0.5,
   })),

@@ -162,3 +162,25 @@ body { color:#eee7d8; background:radial-gradient(ellipse at 50% -20%,#283125 0,t
 
 @media(prefers-reduced-motion:reduce){.roulette-wheel{transition:transform 5.2s cubic-bezier(.12,.7,.12,1)!important}}
 
+
+/* table games: full-width table, rules below */
+.game-grid.is-wide{grid-template-columns:1fr}.game-grid.is-wide .game-aside{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.game-grid.is-wide .game-table{padding:clamp(10px,1.6vw,18px)}
+@media (max-width:680px){.game-grid.is-wide .game-aside{grid-template-columns:1fr}}
+
+/* game toolbar: view switch (table / classic) + fullscreen */
+.game-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.game-toolbar-title{font:400 1.25rem/1 Georgia,serif;color:#f1e9d8;letter-spacing:.02em}
+.view-switch{display:inline-flex;padding:3px;border:1px solid rgba(203,177,124,.22);border-radius:999px;background:rgba(8,11,8,.55)}
+.view-switch button{min-height:32px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:#b3ab98;font:600 .74rem Inter,Arial,sans-serif;letter-spacing:.02em;cursor:pointer}
+.view-switch button[aria-pressed="true"]{background:#c9a45c;color:#0b0d09}
+.view-switch button:focus-visible,.fs-button:focus-visible{outline:2px solid #dcbc7c;outline-offset:2px}
+.fs-button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 13px;border:1px solid rgba(203,177,124,.25);border-radius:999px;background:rgba(8,11,8,.55);color:#e8dcc0;font:600 .74rem Inter,Arial,sans-serif;cursor:pointer}
+.fs-button:hover{border-color:#cbb17c;color:#fff0c8}
+.game-table.is-fullscreen{width:100%;height:100%;max-height:100dvh;margin:0;overflow:auto;border:0;border-radius:0;background:#060805;padding:clamp(10px,2vw,22px)}
+.game-table.is-fullscreen>*{width:100%;max-width:1500px;margin-inline:auto}
+.game-table.is-fullscreen .tbl-scroll{width:100%;max-width:calc((100dvh - 150px) * var(--ar,1.7));margin-inline:auto}
+.game-table.is-fullscreen .slots-cabinet-layout{grid-template-columns:minmax(240px,min(520px,calc((100dvh - 80px) * var(--slot-ar,.69)))) minmax(0,1fr)}
+.game-table.is-fullscreen .slots-machine-col .tbl-scroll{max-width:none}
+.game-table.is-fullscreen-fallback{position:fixed;inset:0;z-index:2000;height:100dvh}
+html.nc-fs-lock,html.nc-fs-lock body{overflow:hidden}
+@media (max-width:680px){.fs-button span{display:none}.view-switch button{padding:0 11px}}

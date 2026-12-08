@@ -2,13 +2,24 @@ import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { BetControls } from "../components/BetControls";
 import { GameLayout } from "../components/GameLayout";
-import { PlayingCard, type CardData } from "../components/PlayingCard";
+import type { CardData } from "../components/PlayingCard";
 import { ResultBanner, type ResultKind } from "../components/ResultBanner";
 import { SessionHistory } from "../components/SessionHistory";
 import { useTokens } from "../context/TokenContext";
 import { formatTokens, payoutFor, sleep } from "../lib/format";
 import { securePick } from "../lib/random";
 import type { HistoryItem } from "../types";
+import { CARD_SCALE, CHIP_SCALE, mySeat, tables, type Pt } from "../tables/layout";
+import { Badge, BetField, ChipStack, SeatTag, TableCard, TableStage } from "../tables/TableStage";
+
+const L = tables.hilo;
+const seat = mySeat(L.seats);
+const cardW = L.card[0] * CARD_SCALE * 0.85;
+const chipW = L.chip * CHIP_SCALE;
+// the five card frames, left to right
+const slots = [...L.slots].sort((a, b) => a[0] - b[0]);
+const mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+let cardId = 0;
 
 type HiLoCard = CardData & { value: number };
 type Direction = "higher" | "lower";
@@ -53,6 +64,12 @@ export function HiLo() {
     message: "Lege deinen Einsatz fest und beginne eine Hi-Lo-Runde.",
   });
   const historyId = useRef(0);
+  const [trail, setTrail] = useState<{ id: number; card: HiLoCard }[]>(() => [{ id: cardId++, card: currentCard }]);
+  const [round, setRound] = useState(0);
+  const [fate, setFate] = useState<"none" | "lost" | "cashed">("none");
+  const [stakeShown, setStakeShown] = useState(0);
+  const [cashed, setCashed] = useState(0);
+  const show = (card: HiLoCard, reset = false) => setTrail((items) => [...(reset ? [] : items), { id: cardId++, card }].slice(-5));
 
   const pushHistory = (item: Omit<HistoryItem, "id">) => {
     historyId.current += 1;
@@ -70,7 +87,12 @@ export function HiLo() {
       return;
     }
 
-    setCurrentCard(drawCard());
+    const start = drawCard();
+    setCurrentCard(start);
+    show(start, true);
+    setRound((value) => value + 1);
+    setFate("none");
+    setStakeShown(bet);
     setRevealedCard(null);
     setRoundStake(bet);
     setRoundMultiplier(1);
@@ -87,6 +109,7 @@ export function HiLo() {
     const won = direction === "higher" ? nextCard.value > currentCard.value : nextCard.value < currentCard.value;
     setIsResolving(true);
     setRevealedCard(nextCard);
+    show(nextCard);
     setFeedback({ kind: "neutral", message: "Die nächste Karte wird aufgedeckt …" });
     await sleep(650);
 
@@ -103,6 +126,7 @@ export function HiLo() {
       setCurrentCard(nextCard);
       setRoundActive(false);
       setRoundMultiplier(1);
+      setFate("lost");
       pushHistory({
         title: "Hi-Lo verloren",
         detail: `${cardLabel(nextCard)} war nicht ${direction === "higher" ? "höher" : "tiefer"} als ${cardLabel(currentCard)}.`,
@@ -127,6 +151,8 @@ export function HiLo() {
       tone: change > 0 ? "win" : "neutral",
     });
     setRoundActive(false);
+    setCashed(payout);
+    setFate("cashed");
     setRoundStake(0);
     setRoundMultiplier(1);
     setFeedback({ kind: change > 0 ? "win" : "neutral", message: `${formatTokens(payout)} TOKEN wurden deinem Kontostand gutgeschrieben.` });
@@ -138,6 +164,7 @@ export function HiLo() {
 
   return (
     <GameLayout
+      wide
       eyebrow="KARTENTISCH · 05"
       title="Hi-Lo"
       description="Lies die nächste Karte richtig, baue deinen Multiplikator auf und zahle zum richtigen Moment aus."
@@ -150,24 +177,27 @@ export function HiLo() {
         </ul>
       )}
     >
-      <div className="hilo-table game-table-inner">
-        <div className="round-meta">
-          <span>Rundenwert</span>
-          <strong>{roundActive ? `${formatTokens(payoutFor(roundStake, roundMultiplier))} TOKEN` : "—"}</strong>
-          <small>{roundActive ? `×${roundMultiplier.toFixed(2)}` : "Noch keine aktive Runde"}</small>
-        </div>
+      <div className="tbl-game">
+        <TableStage image={L.image} w={L.w} h={L.h} label="Hi-Lo-Tisch von oben" focusX={50} crop={[0, 9, 100, 77]}>
+          {L.seats.map((s, index) => s === seat ? null : <SeatTag key={index} p={mid(s.higher, s.lower)} dy={5} />)}
+          <SeatTag p={mid(seat.higher, seat.lower)} mine dy={5.5} />
 
-        <div className="hilo-cards" aria-label="Hi-Lo Karten">
-          <div className="card-seat">
-            <span>Aktuelle Karte</span>
-            <PlayingCard {...currentCard} />
-          </div>
-          <div className="hilo-arrow" aria-hidden="true">→</div>
-          <div className="card-seat">
-            <span>Nächste Karte</span>
-            {revealedCard ? <PlayingCard {...revealedCard} /> : <PlayingCard rank="?" suit="♠" hidden />}
-          </div>
-        </div>
+          {trail.map((item, index) => (
+            <TableCard key={item.id} card={item.card} p={slots[index]!} from={L.shoe} width={cardW} highlight={index === trail.length - 1 && roundActive} />
+          ))}
+
+          <BetField p={L.up} size={6.6} aspect={1.25} round={false} disabled={!roundActive || isResolving || higherChance <= 0} onClick={() => void makeGuess("higher")} label={`Höher tippen, Chance ${Math.round(higherChance * 100)} Prozent`}>
+            Höher<small>{roundActive ? (higherChance > 0 ? `${Math.round(higherChance * 100)} %` : "–") : ""}</small>
+          </BetField>
+          <BetField p={L.down} size={6.6} aspect={1.25} round={false} disabled={!roundActive || isResolving || lowerChance <= 0} onClick={() => void makeGuess("lower")} label={`Tiefer tippen, Chance ${Math.round(lowerChance * 100)} Prozent`}>
+            Tiefer<small>{roundActive ? (lowerChance > 0 ? `${Math.round(lowerChance * 100)} %` : "–") : ""}</small>
+          </BetField>
+
+          {stakeShown > 0 && (
+            <ChipStack key={`s${round}-${fate}`} p={fate === "lost" ? L.rack : fate === "cashed" ? [mid(seat.higher, seat.lower)[0], 100] : mid(seat.higher, seat.lower)} from={fate === "none" ? [mid(seat.higher, seat.lower)[0], 100] : mid(seat.higher, seat.lower)} amount={fate === "cashed" ? cashed : stakeShown} size={chipW} leave={fate !== "none"} label={fate === "none"} win={fate === "cashed"} />
+          )}
+          {roundActive && <Badge p={[mid(seat.higher, seat.lower)[0], mid(seat.higher, seat.lower)[1] - 6.5]} tone={roundMultiplier > 1 ? "win" : "neutral"}>{`${formatTokens(payoutFor(roundStake, roundMultiplier))} · ×${roundMultiplier.toFixed(2)}`}</Badge>}
+        </TableStage>
 
         <ResultBanner kind={feedback.kind}>{feedback.message}</ResultBanner>
 

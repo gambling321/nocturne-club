@@ -112,6 +112,12 @@ describe("Kapitel-Layout", () => {
   it("begrenzt die Überblendung auf ein Viertel kurzer Kapitel", () => {
     expect(buildLayout([100, 100], 45).fades[0]).toBe(25);
   });
+
+  it("erlaubt harte Schnitte pro Kapitel (fadeVh 0) für durchgehendes Filmmaterial", () => {
+    const layout = buildLayout([200, 200, 200], [0, 45, 0]);
+    expect(layout.fades).toEqual([0, 45, 0]);
+    expect(locate(199.9 / 600, layout).blend).toBe(0);
+  });
 });
 
 describe("Captions und Dämpfung", () => {

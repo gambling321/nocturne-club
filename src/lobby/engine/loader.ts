@@ -50,6 +50,8 @@ export class FrameStore {
   private fatal = false;
   successes = 0;
   failures = 0;
+  /** Message of the most recent failed frame (shown to the visitor if the film gives up). */
+  lastError = "";
 
   constructor(opts: FrameStoreOptions) {
     this.opts = opts;
@@ -95,7 +97,10 @@ export class FrameStore {
     if (c === this.center && extraKey === this.extraKey) return;
     this.center = c;
     this.extraKey = extraKey;
-    const { start, end } = memoryWindow(c, this.total, this.opts.budget);
+    // Fenster leicht in Scrollrichtung verschieben: mehr Bilder voraus als hinten.
+    const lead = Math.floor(this.opts.budget * 0.2) * direction;
+    const shifted = Math.max(0, Math.min(this.total - 1, c + lead));
+    const { start, end } = memoryWindow(shifted, this.total, this.opts.budget);
     this.keepStart = start;
     this.keepEnd = end;
     this.keepExtra = new Set(extra.filter((i) => i >= 0 && i < this.total && (i < start || i >= end)));
@@ -122,7 +127,11 @@ export class FrameStore {
 
   private cost(i: number, c: number, dir: 1 | -1) {
     const d = i - c;
-    return Math.abs(d) * (Math.sign(d) === dir || d === 0 ? 1 : 1.6);
+    const ahead = Math.sign(d) === dir || d === 0;
+    // Ahead: every 3rd frame first, the gaps afterwards. When scrolling fast the playhead
+    // then always finds a frame close by instead of standing still until the next one arrives.
+    const gap = ahead && Math.abs(d) > 2 && d % 3 !== 0 ? 9 : 0;
+    return Math.abs(d) * (ahead ? 1 : 1.6) + gap;
   }
 
   private keeps(i: number) {
@@ -183,6 +192,7 @@ export class FrameStore {
         if (!isAbort(error) && !this.disposed) {
           this.failed.add(index);
           this.failures++;
+          this.lastError = error instanceof Error ? error.message : String(error);
           this.opts.log?.("[lobby] Frame fehlgeschlagen", index, error);
           this.checkFatal();
           // Let the renderer redraw with a neighbour.
@@ -211,7 +221,8 @@ export class FrameStore {
       this.fatal = true;
       for (const job of this.inflight.values()) job.controller.abort();
       this.inflight.clear();
-      this.opts.onFatal?.(noneWork ? "Keine Frames ladbar" : "Zu viele fehlerhafte Frames");
+      const why = noneWork ? "Kein einziges Bild ließ sich laden" : `${this.failures} Bilder ließen sich nicht laden`;
+      this.opts.onFatal?.(this.lastError ? `${why} (${this.lastError})` : why);
     }
   }
 
@@ -241,19 +252,47 @@ function wait(ms: number, signal: AbortSignal) {
   });
 }
 
-/** Loads a frame from a URL: fetch + createImageBitmap, fallback <img>.decode(). */
+/** Once fetch/createImageBitmap failed but <img> worked, use <img> for every later frame. */
+let preferImg = false;
+
+/**
+ * Loads a frame from a URL: fetch + createImageBitmap, fallback <img>.decode().
+ * If the fast path fails (blocked fetch, a browser that cannot decode WebP into a bitmap, ...),
+ * the same frame is tried once more as a plain <img> before it counts as failed.
+ */
 export async function loadImageFrame(url: string, signal: AbortSignal): Promise<Drawable> {
-  if (typeof createImageBitmap === "function" && typeof fetch === "function") {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const type = response.headers.get("content-type") ?? "";
-    if (type.includes("text/html")) throw new Error("Kein Bild (HTML-Antwort)");
-    const blob = await response.blob();
-    if (signal.aborted) throw abortError();
-    const bitmap = await createImageBitmap(blob);
-    if (signal.aborted) { bitmap.close(); throw abortError(); }
-    return { image: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+  const fast = !preferImg && typeof createImageBitmap === "function" && typeof fetch === "function";
+  if (!fast) return loadViaImg(url, signal);
+  try {
+    return await loadViaBitmap(url, signal);
+  } catch (error) {
+    if (isAbort(error) || signal.aborted) throw error;
+    try {
+      const frame = await loadViaImg(url, signal);
+      preferImg = true;
+      return frame;
+    } catch (second) {
+      if (isAbort(second) || signal.aborted) throw second;
+      const a = error instanceof Error ? error.message : String(error);
+      const b = second instanceof Error ? second.message : String(second);
+      throw new Error(`${a} / Bild: ${b}`);
+    }
   }
+}
+
+async function loadViaBitmap(url: string, signal: AbortSignal): Promise<Drawable> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const type = response.headers.get("content-type") ?? "";
+  if (type.includes("text/html")) throw new Error("Kein Bild (HTML-Antwort)");
+  const blob = await response.blob();
+  if (signal.aborted) throw abortError();
+  const bitmap = await createImageBitmap(blob);
+  if (signal.aborted) { bitmap.close(); throw abortError(); }
+  return { image: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+}
+
+async function loadViaImg(url: string, signal: AbortSignal): Promise<Drawable> {
   const img = new Image();
   img.decoding = "async";
   const onAbort = () => { img.src = ""; };
@@ -261,9 +300,13 @@ export async function loadImageFrame(url: string, signal: AbortSignal): Promise<
   img.src = url;
   try {
     await img.decode();
+  } catch {
+    if (signal.aborted) throw abortError();
+    throw new Error("Bild konnte nicht dekodiert werden");
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
   if (signal.aborted) throw abortError();
+  if (!img.naturalWidth) throw new Error("Bild ist leer");
   return { image: img, width: img.naturalWidth, height: img.naturalHeight, close: () => { img.src = ""; } };
 }

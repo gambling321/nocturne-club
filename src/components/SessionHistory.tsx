@@ -13,7 +13,7 @@ export function SessionHistory({ items }: { items: HistoryItem[] }) {
           {items.slice(0, 5).map((item) => (
             <li key={item.id} className={`history-item ${item.tone}`}>
               <div><strong>{item.title}</strong><span>{item.detail}</span></div>
-              <b>{item.change > 0 ? "+" : ""}{formatTokens(item.change)}</b>
+              <b>{item.change > 0 ? "+" : item.change < 0 ? "−" : ""}{formatTokens(Math.abs(item.change))}</b>
             </li>
           ))}
         </ul>

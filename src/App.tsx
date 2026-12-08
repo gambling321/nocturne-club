@@ -1,5 +1,15 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { Switchable } from "./components/ViewMode";
+import { BlackjackClassic } from "./pages/classic/BlackjackClassic";
+import { BaccaratClassic } from "./pages/classic/BaccaratClassic";
+import { DragonTigerClassic } from "./pages/classic/DragonTigerClassic";
+import { HiLoClassic } from "./pages/classic/HiLoClassic";
+import { RouletteClassic } from "./pages/classic/RouletteClassic";
+import { SlotsClassic } from "./pages/classic/SlotsClassic";
+import { DiceClassic } from "./pages/classic/DiceClassic";
+import { VideoPokerClassic } from "./pages/classic/VideoPokerClassic";
+import { CoinFlipClassic } from "./pages/classic/CoinFlipClassic";
 import { Lobby } from "./pages/Lobby";
 import { Roulette } from "./pages/Roulette";
 import { Blackjack } from "./pages/Blackjack";
@@ -22,21 +32,21 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<Lobby />} />
-        <Route path="/roulette" element={<Roulette />} />
-        <Route path="/blackjack" element={<Blackjack />} />
-        <Route path="/slots" element={<Slots />} />
-        <Route path="/dice" element={<Dice />} />
-        <Route path="/hilo" element={<HiLo />} />
+        <Route path="/roulette" element={<Switchable table={<Roulette />} classic={<RouletteClassic />} />} />
+        <Route path="/blackjack" element={<Switchable table={<Blackjack />} classic={<BlackjackClassic />} />} />
+        <Route path="/slots" element={<Switchable table={<Slots />} classic={<SlotsClassic />} />} />
+        <Route path="/dice" element={<Switchable table={<Dice />} classic={<DiceClassic />} />} />
+        <Route path="/hilo" element={<Switchable table={<HiLo />} classic={<HiLoClassic />} />} />
         <Route path="/plinko" element={<Plinko />} />
-        <Route path="/baccarat" element={<Baccarat />} />
+        <Route path="/baccarat" element={<Switchable table={<Baccarat />} classic={<BaccaratClassic />} />} />
         <Route path="/wheel" element={<Wheel />} />
         <Route path="/mines" element={<Mines />} />
         <Route path="/crash" element={<Crash />} />
         <Route path="/limbo" element={<Limbo />} />
         <Route path="/keno" element={<Keno />} />
-        <Route path="/video-poker" element={<VideoPoker />} />
-        <Route path="/dragon-tiger" element={<DragonTiger />} />
-        <Route path="/coinflip" element={<CoinFlip />} />
+        <Route path="/video-poker" element={<Switchable table={<VideoPoker />} classic={<VideoPokerClassic />} />} />
+        <Route path="/dragon-tiger" element={<Switchable table={<DragonTiger />} classic={<DragonTigerClassic />} />} />
+        <Route path="/coinflip" element={<Switchable table={<CoinFlip />} classic={<CoinFlipClassic />} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

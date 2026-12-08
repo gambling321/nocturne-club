@@ -9,6 +9,8 @@ export type EngineChapter = {
   title: string;
   count: number;
   scrollVh: number;
+  /** Crossfade into the next chapter (vh); 0 = hard cut for continuous footage. */
+  fadeVh: number;
   map: FrameMap;
   captionIn: number;
   captionOut: number;
@@ -41,7 +43,9 @@ export type EngineOptions = {
   log?: (...args: unknown[]) => void;
 };
 
-const DAMP = 0.08;
+const DAMP = 0.14; // glättet das Mausrad, ohne nach dem Loslassen lange nachzulaufen
+/** Fallback: show a decoded neighbour only if it is this close (frames), else keep the canvas. */
+const MAX_FALLBACK = 6;
 const READY_FRAMES = 24;
 
 type StyleCache = { o: number };
@@ -79,12 +83,13 @@ export class LobbyEngine {
   private fpsAt = 0;
   private debugAt = 0;
   private dbg = { index: 0, t: 0, frame: 0, blend: 0 };
+  private drawnG = -1;
 
   constructor(el: EngineElements, opts: EngineOptions) {
     this.el = el;
     this.opts = opts;
     this.renderer = new CanvasRenderer(el.canvas, opts.dpr);
-    this.layout = buildLayout(opts.chapters.map((c) => c.scrollVh));
+    this.layout = buildLayout(opts.chapters.map((c) => c.scrollVh), opts.chapters.map((c) => c.fadeVh));
     let total = 0;
     for (const c of opts.chapters) { this.offsets.push(total); total += c.count; }
     this.captionCache = opts.chapters.map(() => ({ o: -1 }));
@@ -124,6 +129,11 @@ export class LobbyEngine {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.store.dispose();
+  }
+
+  /** For the watchdog: has anything been drawn yet, and how did loading go? */
+  health() {
+    return { drawn: this.renderer.hasDrawn, loaded: this.store.successes, failed: this.store.failures, lastError: this.store.lastError };
   }
 
   setDebugElement(el: HTMLElement | null) {
@@ -215,7 +225,10 @@ export class LobbyEngine {
     const loc = locate(p, this.layout);
     const ch = chapters[loc.index]!;
     const off = this.offsets[loc.index]!;
-    const frameF = ch.map(loc.t) * (ch.count - 1);
+    // Continuous footage: a chapter's first frame is the previous chapter's last one.
+    // Skip it, otherwise the same picture stays for two steps (a tiny stop at every join).
+    const first = loc.index > 0 && chapters[loc.index - 1]!.fadeVh === 0 && ch.count > 2 ? 1 : 0;
+    const frameF = first + ch.map(loc.t) * (ch.count - 1 - first);
     this.currentG = off + frameF;
     const next = chapters[loc.index + 1];
     const nextOff = next ? this.offsets[loc.index + 1]! : -1;
@@ -226,14 +239,19 @@ export class LobbyEngine {
     this.dbg = { index: loc.index, t: loc.t, frame: frameF, blend: loc.blend };
 
     // --- canvas
-    const a = Math.floor(frameF), b = Math.min(ch.count - 1, a + 1), w = frameF - a;
-    const exact = this.store.get(off + a);
-    const base = exact ?? this.store.nearest(off + a, off, off + ch.count - 1)?.frame
-      ?? (this.renderer.hasDrawn ? undefined : this.store.nearest(off + a)?.frame);
-    if (base) {
+    // Always one whole frame: overlaying two neighbouring frames caused ghosting
+    // (double images) because the drone moves a lot between frames.
+    const a = Math.min(ch.count - 1, Math.round(frameF));
+    // Not decoded yet (fast scroll): nearest decoded neighbour, also across the chapter join
+    // (the footage is continuous) – but never a far-away frame that would jump back afterwards.
+    const g = off + a;
+    const hit = this.store.has(g) ? { index: g, frame: this.store.get(g)! }
+      : this.store.nearest(g, g - MAX_FALLBACK, g + MAX_FALLBACK)
+      ?? (this.renderer.hasDrawn ? undefined : this.store.nearest(g));
+    const base = hit?.frame;
+    if (hit && base) {
+      this.drawnG = hit.index;
       this.renderer.draw(base, 1, ch.focusX, ch.focusY);
-      const second = exact && w > 0.01 && b !== a ? this.store.get(off + b) : undefined;
-      if (second) this.renderer.draw(second, w, ch.focusX, ch.focusY);
       if (next && loc.blend > 0) {
         const head = this.store.get(nextOff) ?? this.store.nearest(nextOff, nextOff, nextOff + next.count - 1)?.frame;
         if (head) this.renderer.draw(head, loc.blend, next.focusX, next.focusY);
@@ -293,7 +311,7 @@ export class LobbyEngine {
       `p        ${this.smooth.toFixed(4)}  (target ${this.target.toFixed(4)})`,
       `chapter  ${this.dbg.index + 1}/${this.opts.chapters.length} ${c?.id ?? "-"}`,
       `t        ${this.dbg.t.toFixed(3)}  blend ${this.dbg.blend.toFixed(2)}`,
-      `frame    ${this.dbg.frame.toFixed(2)} / ${(c?.count ?? 1) - 1}  (global ${this.currentG.toFixed(1)})`,
+      `frame    ${this.dbg.frame.toFixed(2)} / ${(c?.count ?? 1) - 1}  (global ${this.currentG.toFixed(1)}, drawn ${this.drawnG})`,
       `decoded  ${this.store.decodedCount}  inflight ${this.store.inflightCount}`,
       `window   ${win.start}–${win.end} of ${this.store.total}`,
       `failed   ${this.store.failures}  ok ${this.store.successes}`,

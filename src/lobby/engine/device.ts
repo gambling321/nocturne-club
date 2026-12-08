@@ -42,6 +42,8 @@ export type DeviceProfile = {
   /** Smaller memory window for data saver / slow connections. */
   constrained: boolean;
   lowMemory: boolean;
+  /** navigator.deviceMemory, if the browser reports it. */
+  memoryGb?: number;
   lowEnd: boolean;
   canvas2d: boolean;
   dpr: number;
@@ -77,6 +79,7 @@ export function detectDevice(flags: LobbyFlags): DeviceProfile {
     mobileSet: narrow || coarse || saveData || slow,
     constrained: saveData || slow,
     lowMemory,
+    memoryGb: memory,
     lowEnd: lowMemory || saveData || (memory !== undefined && memory <= 4) || (cores !== undefined && cores <= 4),
     canvas2d: hasCanvas2d(),
     dpr: Math.min(typeof devicePixelRatio === "number" && devicePixelRatio > 0 ? devicePixelRatio : 1, 1.5),

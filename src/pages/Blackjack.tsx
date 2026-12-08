@@ -1,13 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BetControls } from "../components/BetControls";
 import { GameLayout } from "../components/GameLayout";
-import { PlayingCard, type CardData } from "../components/PlayingCard";
+import type { CardData } from "../components/PlayingCard";
 import { ResultBanner, type ResultKind } from "../components/ResultBanner";
 import { SessionHistory } from "../components/SessionHistory";
 import { useTokens } from "../context/TokenContext";
 import { formatTokens, sleep } from "../lib/format";
 import { secureInt, shuffled } from "../lib/random";
 import type { HistoryItem } from "../types";
+import { CARD_SCALE, CHIP_SCALE, mySeat, tables } from "../tables/layout";
+import { Badge, ChipStack, SeatTag, TableCard, TableStage } from "../tables/TableStage";
+
+const L = tables.blackjack;
+const seat = mySeat(L.seats);
+const cardW = L.card[0] * CARD_SCALE;
+const cardHy = L.card[1] * CARD_SCALE * (L.w / L.h);
+const chipW = L.chip * CHIP_SCALE;
+// dealer cards just in front of the chip rack
+const dealerAt: [number, number] = [L.dealer[0], L.rack[1] + (L.dealer[1] - L.rack[1]) * 0.8];
+// the player's cards sit between the bet circle and the dealer
+const handAt: [number, number] = [seat.bet[0] + (seat.cards[0] - seat.bet[0]) * 1.65, seat.bet[1] + (seat.cards[1] - seat.bet[1]) * 1.65];
 
 type RoundPhase = "idle" | "player" | "dealer" | "resolved";
 type Settlement = "win" | "loss" | "push" | "blackjack";
@@ -56,6 +68,9 @@ export function Blackjack() {
   const [message, setMessage] = useState("Gib Karten aus, wenn du bereit bist.");
   const [resultKind, setResultKind] = useState<ResultKind>("neutral");
   const deckRef = useRef<CardData[]>([]);
+  const [round, setRound] = useState(0);
+  const [chipFate, setChipFate] = useState<"none" | "won" | "lost">("none");
+  const [winAmount, setWinAmount] = useState(0);
 
   const playerScore = useMemo(() => handScore(playerCards), [playerCards]);
   const dealerHidden = phase === "player";
@@ -103,6 +118,8 @@ export function Blackjack() {
       change,
       tone: kind,
     });
+    setChipFate(outcome === "loss" ? "lost" : outcome === "push" ? "none" : "won");
+    setWinAmount(payout - stake);
     setPhase("resolved");
     setIsAnimating(false);
   };
@@ -150,11 +167,14 @@ export function Blackjack() {
     setPlayerCards(nextPlayer);
     setDealerCards(nextDealer);
     setActiveStake(stake);
+    setRound((value) => value + 1);
+    setChipFate("none");
+    setWinAmount(0);
     setPhase("player");
     setResultKind("neutral");
     setMessage("Die Karten werden ausgegeben …");
     setIsAnimating(true);
-    await sleep(650);
+    await sleep(1300);
 
     const playerNatural = handScore(nextPlayer).total === 21;
     const dealerNatural = handScore(nextDealer).total === 21;
@@ -217,6 +237,7 @@ export function Blackjack() {
 
   return (
     <GameLayout
+      wide
       eyebrow="KLASSISCHER TISCH"
       title="Blackjack"
       description="Ein klarer Tisch gegen den Dealer – ohne Echtgeld, nur mit virtuellen Tokens."
@@ -228,31 +249,57 @@ export function Blackjack() {
         </ul>
       )}
     >
-      <div className="blackjack-table">
-        <div className="blackjack-hands">
-          <section className="card-hand dealer-hand" aria-label="Hand des Dealers">
-            <div className="hand-label"><span>DEALER</span><strong>{visibleDealerScore(dealerCards, dealerHidden)}</strong></div>
-            <div className="playing-card-row">
-              {dealerCards.length === 0 ? <span className="card-placeholder">Wartet auf Karten</span> : dealerCards.map((card, index) => (
-                <PlayingCard key={`${card.rank}${card.suit}-${index}`} {...card} hidden={dealerHidden && index === 1} />
-              ))}
-            </div>
-          </section>
-          <div className="blackjack-divider" aria-hidden="true"><span>VS</span></div>
-          <section className="card-hand player-hand" aria-label="Deine Hand">
-            <div className="hand-label"><span>DU</span><strong>{playerCards.length ? playerScore.total : "–"}</strong></div>
-            <div className="playing-card-row">
-              {playerCards.length === 0 ? <span className="card-placeholder">Deine Karten erscheinen hier</span> : playerCards.map((card, index) => (
-                <PlayingCard key={`${card.rank}${card.suit}-${index}`} {...card} />
-              ))}
-            </div>
-          </section>
-        </div>
+      <div className="tbl-game">
+        <TableStage image={L.image} w={L.w} h={L.h} label="Blackjack-Tisch von oben" focusX={seat.bet[0]} crop={[0, 9, 100, 77]}>
+          {L.seats.map((s, index) => s === seat ? null : <SeatTag key={index} p={s.bet} />)}
+          <SeatTag p={seat.bet} mine dy={7.5} />
+
+          {dealerCards.map((card, index) => (
+            <TableCard
+              key={`d${index}`}
+              card={card}
+              p={[dealerAt[0] + (index - (dealerCards.length - 1) / 2) * cardW * 1.08, dealerAt[1]]}
+              from={L.shoe}
+              width={cardW}
+              faceDown={dealerHidden && index === 1}
+              delay={index < 2 ? 0.25 + index * 0.5 : 0}
+            />
+          ))}
+          {dealerCards.length > 0 && (
+            <Badge p={[dealerAt[0] + ((dealerCards.length + 1) / 2) * cardW * 1.08 + 1.5, dealerAt[1]]}>
+              {visibleDealerScore(dealerCards, dealerHidden)}
+            </Badge>
+          )}
+
+          {playerCards.map((card, index) => (
+            <TableCard
+              key={`p${index}`}
+              card={card}
+              p={[handAt[0] + (index - (playerCards.length - 1) / 2) * cardW * 0.42, handAt[1] - index * cardHy * 0.1]}
+              from={L.shoe}
+              width={cardW}
+              rotate={seat.angle * 0.9}
+              delay={index < 2 ? index * 0.5 : 0}
+            />
+          ))}
+          {playerCards.length > 0 && (
+            <Badge p={[handAt[0] + cardW * (0.95 + playerCards.length * 0.21), handAt[1]]} tone={phase === "resolved" ? resultKind : "neutral"}>
+              {playerScore.total}
+            </Badge>
+          )}
+
+          {activeStake > 0 && (
+            <ChipStack key={`stake-${round}-${chipFate}`} p={chipFate === "lost" ? L.rack : seat.bet} from={chipFate === "lost" ? seat.bet : [seat.bet[0], 100]} amount={activeStake} size={chipW} leave={chipFate === "lost"} label={chipFate !== "lost"} />
+          )}
+          {chipFate === "won" && winAmount > 0 && (
+            <ChipStack key={`win-${round}`} p={[seat.bet[0] + chipW * 1.25, seat.bet[1]]} from={L.rack} amount={winAmount} size={chipW} win />
+          )}
+        </TableStage>
 
         <ResultBanner kind={resultKind}>{message}</ResultBanner>
 
         {phase === "player" ? (
-          <div className="blackjack-actions" aria-label="Blackjack-Aktionen">
+          <div className="blackjack-actions tbl-actions" aria-label="Blackjack-Aktionen">
             <button className="secondary-action" type="button" onClick={hit} disabled={isAnimating}>Karte ziehen</button>
             <button className="primary-action" type="button" onClick={stand} disabled={isAnimating}>Stehen</button>
             <button className="secondary-action" type="button" onClick={doubleDown} disabled={isAnimating || playerCards.length !== 2 || balance < activeStake}>

@@ -16,7 +16,7 @@ const APP_TSX = path.join(ROOT, "src", "App.tsx");
 const DEFAULT_ORDER = ["intro", "blackjack", "roulette", "slots", "dice", "plinko", "arrival"];
 const KEEP_FIELDS = ["title", "caption", "route", "game", "scrollVh", "holds", "speed", "captionIn", "captionOut"];
 const DEFAULTS = { scrollVh: 600, captionIn: 0.2, captionOut: 0.78 };
-const WIDTHS = { desktop: 1600, mobile: 800 };
+const WIDTHS = { desktop: 1920, mobile: 960 };
 
 const warnings = [];
 const warn = (msg) => warnings.push(msg);
@@ -133,8 +133,8 @@ function main() {
       route: prev.route ?? (routes.has(`/${id}`) ? `/${id}` : ""),
       title: prev.title ?? game,
       caption: prev.caption ?? "",
-      desktop: { path: `frames/${id}/desktop`, pattern: desktop.pattern, count: desktop.count, width: prev.desktop?.width ?? WIDTHS.desktop },
-      mobile: { path: `frames/${id}/mobile`, pattern: mobile.pattern, count: mobile.count, width: prev.mobile?.width ?? WIDTHS.mobile },
+      desktop: { path: `frames/${id}/desktop`, pattern: desktop.pattern, count: desktop.count, width: WIDTHS.desktop },
+      mobile: { path: `frames/${id}/mobile`, pattern: mobile.pattern, count: mobile.count, width: WIDTHS.mobile },
       scrollVh: prev.scrollVh ?? DEFAULTS.scrollVh,
     };
     if (prev.holds) chapter.holds = prev.holds;

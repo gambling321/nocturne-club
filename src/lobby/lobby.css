@@ -233,19 +233,19 @@
   pointer-events: none;
 }
 
-/* ---------- Intro / loading curtain ---------- */
-.nc-intro {
-  position: fixed;
-  inset: 0;
-  z-index: 90; /* above the header (50), below the menu overlay (100) */
+/* ---------- Opening screen (top of the page, before the film) ---------- */
+.nc-hero {
+  position: relative;
   display: grid;
   place-items: center;
+  height: calc(100vh - var(--nc-stage-top));
+  height: calc(100svh - var(--nc-stage-top));
+  min-height: 320px;
+  padding: 24px;
   background: var(--nc-black, #060805);
-  transition: opacity 900ms var(--nc-ease, ease), visibility 0s linear 900ms;
 }
-.nc-intro[data-state="leaving"] { opacity: 0; visibility: hidden; pointer-events: none; }
-.nc-intro-inner { display: grid; justify-items: center; gap: 22px; padding: 24px; text-align: center; }
-.nc-intro-mark {
+.nc-hero-inner { display: grid; justify-items: center; gap: 22px; text-align: center; }
+.nc-hero-mark {
   margin: 0;
   padding-left: 0.34em; /* optically centre the tracked word mark */
   font-family: var(--nc-serif, "Cormorant Garamond", Georgia, serif);
@@ -253,30 +253,51 @@
   font-weight: 500;
   letter-spacing: 0.34em;
   color: var(--nc-cream, #f1e9d8);
+  animation: nc-intro-in 1600ms var(--nc-ease-out, ease) 150ms both;
 }
-.nc-intro[data-play] .nc-intro-mark { animation: nc-intro-in 1600ms var(--nc-ease-out, ease) 250ms both; }
-.nc-intro-line {
+.nc-hero-line {
   position: relative;
   display: block;
   width: min(220px, 52vw);
   height: 1px;
   overflow: hidden;
   background: var(--nc-line-soft, rgba(201, 164, 92, 0.12));
+  animation: nc-fade-in 900ms ease 700ms both;
 }
-.nc-intro-line i {
+.nc-hero-line i {
   position: absolute;
   inset: 0;
   background: var(--nc-brass, #c9a45c);
   transform-origin: left;
   transition: transform 420ms var(--nc-ease, ease);
 }
-.nc-intro[data-play] .nc-intro-line { animation: nc-fade-in 900ms ease 900ms both; }
-.nc-intro-hint {
-  margin: 6px 0 0;
+.nc-hero-down {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px));
+  translate: -50% 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--nc-tap, 48px);
+  padding: 4px 12px;
+  border: 0;
+  background: none;
+  cursor: pointer;
   font-family: var(--nc-sans, Inter, system-ui, sans-serif);
   font-size: var(--nc-text-xs, 0.8125rem);
+  letter-spacing: 0.03em;
   color: var(--nc-faint, #8a8372);
-  animation: nc-fade-in 900ms ease 1500ms both;
+  animation: nc-fade-in 900ms ease 1300ms both;
+  transition: color 200ms ease;
+}
+.nc-hero-down:hover { color: var(--nc-cream, #f1e9d8); }
+.nc-hero-down:focus-visible { outline: 2px solid var(--nc-brass, #c9a45c); outline-offset: 4px; border-radius: 2px; }
+.nc-hero-down svg { color: var(--nc-brass, #c9a45c); animation: nc-hero-bob 2.4s ease-in-out infinite; }
+@keyframes nc-hero-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
 }
 @keyframes nc-intro-in {
   from { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(5px); }
@@ -348,6 +369,36 @@
 }
 .nc-static-cta:hover { color: var(--nc-brass-bright, #dcbc7c); }
 
+/* Why the film is not shown (code for bug reports). */
+.nc-issue {
+  max-width: 38rem;
+  margin-top: 2rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--nc-line-soft, rgba(201, 164, 92, 0.22));
+  background: rgba(6, 8, 5, 0.72);
+  font-family: var(--nc-sans, Inter, system-ui, sans-serif);
+  font-size: var(--nc-text-xs, 0.8125rem);
+  line-height: 1.55;
+  color: var(--nc-muted, #b9b09c);
+}
+.nc-issue[data-error] { border-color: rgba(201, 120, 92, 0.45); }
+.nc-issue p { max-width: none; margin: 0 0 0.45rem; font: inherit; color: inherit; }
+.nc-issue .nc-issue-title { font-size: var(--nc-text-sm, 0.9375rem); font-weight: 600; color: var(--nc-cream, #f1e9d8); }
+.nc-issue .nc-issue-detail { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--nc-brass, #c9a45c); word-break: break-word; }
+.nc-issue .nc-issue-code { color: var(--nc-faint, #8a8372); }
+.nc-issue-btn {
+  margin-top: 0.35rem;
+  min-height: 40px;
+  padding: 0 1rem;
+  border: 1px solid var(--nc-brass, #c9a45c);
+  background: none;
+  color: var(--nc-cream, #f1e9d8);
+  font: inherit;
+  cursor: pointer;
+}
+.nc-issue-btn:hover { background: rgba(201, 164, 92, 0.14); }
+.nc-issue-btn:focus-visible { outline: 2px solid var(--nc-brass, #c9a45c); outline-offset: 3px; }
+
 /* Last-resort list (only if the editorial overview fails). */
 .nc-static-list { padding: var(--nc-space-5, 4rem) var(--nc-cap-left); }
 .nc-static-list h2 {
@@ -374,5 +425,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .nc-grain { animation: none; }
-  .nc-intro, .nc-intro-line i { transition: none; }
+  .nc-hero-line i { transition: none; }
+  .nc-hero-mark, .nc-hero-line, .nc-hero-down, .nc-hero-down svg { animation: none; }
 }

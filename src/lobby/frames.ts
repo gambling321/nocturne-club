@@ -15,12 +15,16 @@ export type FrameChapter = {
   desktop: FrameSet;
   mobile: FrameSet;
   scrollVh: number;
+  /** Crossfade into the next chapter in vh (default 45). 0 = hard cut, for continuous footage. */
+  fadeVh: number;
   holds: FrameRange[];
   speed: SpeedRange[];
   captionIn: number;
   captionOut: number;
   /** Relative to BASE_URL. Defaults to the first desktop frame. */
   poster: string;
+  /** Still for the game overview panel (relative to BASE_URL). Defaults to poster. */
+  cover: string;
   /** Optional colour grading tint (CSS colour) laid over the canvas. */
   tint?: string;
   /** Optional focal point for cover cropping (0..1), default 0.5/0.5. */
@@ -106,6 +110,8 @@ export function validateChapter(value: unknown): FrameChapter | undefined {
   if (captionOut <= captionIn) { captionIn = 0.2; captionOut = 0.8; }
   const posterRaw = str(value.poster);
   const poster = posterRaw && isSafeRelativePath(posterRaw) ? posterRaw : frameUrl(desktop, 0, "");
+  const coverRaw = str(value.cover);
+  const cover = coverRaw && isSafeRelativePath(coverRaw) ? coverRaw : poster;
   const tintRaw = str(value.tint);
   return {
     id,
@@ -116,11 +122,13 @@ export function validateChapter(value: unknown): FrameChapter | undefined {
     desktop,
     mobile,
     scrollVh: clamp(scrollVh, 40, 3000),
+    fadeVh: clamp(num(value.fadeVh) ?? 45, 0, 300),
     holds: ranges(value.holds),
     speed: speeds(value.speed),
     captionIn,
     captionOut,
     poster,
+    cover,
     tint: tintRaw && COLOR.test(tintRaw) ? tintRaw : undefined,
     focusX: clamp(num(value.focusX) ?? 0.5, 0, 1),
     focusY: clamp(num(value.focusY) ?? 0.5, 0, 1),
