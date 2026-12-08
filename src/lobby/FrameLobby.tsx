@@ -13,6 +13,7 @@ import { requestIdle, type DeviceProfile, type LobbyFlags } from "./engine/devic
 import { jumpToGames } from "./engine/jump";
 import { errorText, issues, type LobbyIssue } from "./engine/issue";
 import { Hero } from "./Hero";
+import { SpeedNotice, speedNoticeSeen } from "./SpeedNotice";
 import "./lobby.css";
 
 export type FrameMode = "frames" | "placeholder";
@@ -53,6 +54,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   const [loadProgress, setLoadProgress] = useState(0);
   const [debug, setDebug] = useState(false);
   const [tooFast, setTooFast] = useState(false);
+  /** big notice in the middle, only the first time */
+  const [bigNotice, setBigNotice] = useState(false);
 
   const chapters = manifest.chapters;
   const sets = useMemo(() => chapters.map((c) => (device.mobileSet ? c.mobile : c.desktop)), [chapters, device.mobileSet]);
@@ -144,7 +147,10 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           onFocus: prefetcher ? (g, dir) => prefetcher!.focus(g, dir) : undefined,
           onLag: (behind) => {
             window.clearTimeout(lagTimer);
-            if (behind) setTooFast(true);
+            if (behind) {
+              setTooFast(true);
+              if (!speedNoticeSeen()) setBigNotice(true);
+            }
             else lagTimer = window.setTimeout(() => setTooFast(false), 1500); // stays a moment after catching up
           },
           onReady: () => setReady(true),
@@ -205,6 +211,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   return (
     <>
     <Hero ready={ready} progress={loadProgress} />
+    {bigNotice && <SpeedNotice onClose={() => setBigNotice(false)} />}
     <section
       ref={rootRef}
       className="nc-film"
