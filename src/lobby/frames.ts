@@ -5,6 +5,9 @@
 export type FrameRange = { from: number; to: number };
 export type SpeedRange = FrameRange & { factor: number };
 export type FrameSet = { path: string; pattern: string; count: number; width: number };
+/** One chapter as a video (scroll film like Apple's pages). frames must equal the frame set's count. */
+export type VideoFile = { src: string; frames: number; bytes: number };
+export type ChapterVideo = { fps: number; desktop?: VideoFile; mobile?: VideoFile };
 export type FrameChapter = {
   id: string;
   game: string;
@@ -30,6 +33,8 @@ export type FrameChapter = {
   /** Optional focal point for cover cropping (0..1), default 0.5/0.5. */
   focusX: number;
   focusY: number;
+  /** Optional videos of the same footage (preferred over single pictures when the browser can play them). */
+  video?: ChapterVideo;
 };
 export type FramesManifest = { version: 1; chapters: FrameChapter[] };
 
@@ -57,6 +62,25 @@ export function validateFrameSet(value: unknown): FrameSet | undefined {
   if (!path || !isSafeRelativePath(path) || !pattern || !PATTERN.test(pattern) || pattern.includes("/")) return undefined;
   if (count === undefined || !Number.isInteger(count) || count < 1 || count > 5000) return undefined;
   return { path, pattern, count, width: width > 0 ? width : 0 };
+}
+
+function videoFile(value: unknown, count: number): VideoFile | undefined {
+  if (!isObj(value)) return undefined;
+  const src = str(value.src);
+  const frames = num(value.frames);
+  const bytes = num(value.bytes) ?? 0;
+  if (!src || !isSafeRelativePath(src) || !/\.mp4$/i.test(src)) return undefined;
+  if (frames === undefined || frames !== count) return undefined; // same frames as the pictures, or indices would drift
+  return { src, frames, bytes: bytes > 0 ? Math.round(bytes) : 0 };
+}
+
+export function validateVideo(value: unknown, desktop: FrameSet, mobile: FrameSet): ChapterVideo | undefined {
+  if (!isObj(value)) return undefined;
+  const fps = num(value.fps);
+  if (fps === undefined || fps < 1 || fps > 120) return undefined;
+  const d = videoFile(value.desktop, desktop.count);
+  const m = videoFile(value.mobile, mobile.count);
+  return d || m ? { fps, desktop: d, mobile: m } : undefined;
 }
 
 function ranges(value: unknown): FrameRange[] {
@@ -132,6 +156,7 @@ export function validateChapter(value: unknown): FrameChapter | undefined {
     tint: tintRaw && COLOR.test(tintRaw) ? tintRaw : undefined,
     focusX: clamp(num(value.focusX) ?? 0.5, 0, 1),
     focusY: clamp(num(value.focusY) ?? 0.5, 0, 1),
+    video: validateVideo(value.video, desktop, mobile),
   };
 }
 

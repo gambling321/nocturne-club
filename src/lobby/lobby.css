@@ -539,3 +539,17 @@
 @media (prefers-reduced-motion: reduce) {
   .nc-speed-notice, .nc-speed-notice-card { animation: none; }
 }
+
+/* ---------- Video film: two <video> elements take turns (see engine/video.ts) ---------- */
+.nc-videos { position: absolute; inset: 0; pointer-events: none; }
+.nc-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  opacity: 0;
+  background: transparent;
+}
+.nc-video.is-on { opacity: 1; }

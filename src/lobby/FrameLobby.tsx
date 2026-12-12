@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, Gauge, Mouse } from "lucide-react";
 import { Link } from "react-router-dom";
 import { frameUrl, type FramesManifest } from "./frames";
-import { LobbyEngine, type EngineChapter } from "./engine/engine";
+import { LobbyEngine, type EngineChapter, type EngineVideo } from "./engine/engine";
+import { canPlayFilmVideo, type FilmClip } from "./engine/video";
 import { createFrameMap, buildLayout } from "./engine/mapping";
 import { decodeFrameBlob, loadImageFrame, type LoadFn } from "./engine/loader";
 import { FramePrefetcher } from "./engine/prefetch";
@@ -36,12 +37,16 @@ function failingLoad(): LoadFn {
   return () => Promise.reject(new Error("Testfehler (?lobby=failframes)"));
 }
 
+/** The video film loads no single pictures. */
+const unusedLoad: LoadFn = () => Promise.reject(new Error("Video-Film lädt keine Einzelbilder"));
+
 export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   if (flags.crash) throw new Error("Lobby-Testfehler (?lobby=crash)");
 
   const rootRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoBoxRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLElement>(null);
   const captionRefs = useRef<(HTMLDivElement | null)[]>([]);
   const gradeRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -56,6 +61,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
   const [tooFast, setTooFast] = useState(false);
   /** big notice in the middle, only the first time */
   const [bigNotice, setBigNotice] = useState(false);
+  /** videos did not work in this browser: use the single pictures instead */
+  const [videoFailed, setVideoFailed] = useState(false);
 
   const chapters = manifest.chapters;
   const sets = useMemo(() => chapters.map((c) => (device.mobileSet ? c.mobile : c.desktop)), [chapters, device.mobileSet]);
@@ -65,6 +72,27 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
     return layout.starts.slice(1).map((s) => s / layout.total);
   }, [chapters]);
   const firstFrame = mode === "frames" && sets[0] ? frameUrl(sets[0], 0, BASE) : undefined;
+
+  // Video film (preferred): every chapter needs a video of the same length for this device.
+  const film = useMemo((): { fps: number; clips: FilmClip[] } | null => {
+    if (mode !== "frames" || flags.noVideo || flags.failFrames || videoFailed || !chapters.length) return null;
+    if (!canPlayFilmVideo()) return null;
+    const fps = chapters[0]!.video?.fps;
+    if (!fps) return null;
+    const clips: FilmClip[] = [];
+    for (const c of chapters) {
+      const file = device.mobileSet ? c.video?.mobile : c.video?.desktop;
+      if (!file || c.video!.fps !== fps) return null;
+      clips.push({
+        url: flags.failVideo ? `${BASE}film/fehlt-${c.id}.mp4` : `${BASE}${file.src}`,
+        frames: file.frames,
+        bytes: file.bytes,
+        focusX: c.focusX,
+        focusY: c.focusY,
+      });
+    }
+    return { fps, clips };
+  }, [chapters, mode, device.mobileSet, flags.noVideo, flags.failFrames, flags.failVideo, videoFailed]);
 
   useEffect(() => {
     const root = rootRef.current, stage = stageRef.current, canvas = canvasRef.current;
@@ -89,7 +117,21 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
     let load: LoadFn;
     let prefetcher: FramePrefetcher | null = null;
     let lagTimer = 0;
-    if (flags.failFrames) load = failingLoad();
+    let video: EngineVideo | undefined;
+    if (film) {
+      load = unusedLoad;
+      video = {
+        clips: film.clips,
+        fps: film.fps,
+        // data saver / slow connection: only the chapters around the visitor, otherwise everything at once
+        loadAll: !device.constrained,
+        concurrency: 2,
+        onFail: (reason) => {
+          devLog?.("[lobby] Videos gehen nicht, Einzelbilder stattdessen:", reason);
+          setVideoFailed(true);
+        },
+      };
+    } else if (flags.failFrames) load = failingLoad();
     else if (mode === "placeholder") {
       load = createPlaceholderSource(
         engineChapters.map((c) => ({ id: c.id, title: c.title, count: c.count })),
@@ -133,6 +175,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           captions: captionRefs.current,
           grades: gradeRefs.current,
           progress: progressRef.current,
+          videoBox: videoBoxRef.current,
         },
         {
           chapters: engineChapters,
@@ -142,7 +185,8 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           concurrency: mode === "placeholder" ? 2 : device.mobileSet ? 4 : 6,
           prefetch: device.mobileSet ? 6 : 12,
           dpr: device.dpr,
-          mode: `${mode} · ${device.mobileSet ? "mobile" : "desktop"} set`,
+          mode: `${video ? "video" : mode} · ${device.mobileSet ? "mobile" : "desktop"} set`,
+          video,
           idle: requestIdle,
           onFocus: prefetcher ? (g, dir) => prefetcher!.focus(g, dir) : undefined,
           onLag: (behind) => {
@@ -189,7 +233,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
       setTooFast(false);
       engineRef.current = null;
     };
-  }, [chapters, sets, mode, device, flags.failFrames]);
+  }, [chapters, sets, mode, device, flags.failFrames, film]);
 
   // Debug overlay (dev only): key D.
   useEffect(() => {
@@ -231,6 +275,7 @@ export function FrameLobby({ manifest, mode, device, flags, onFatal }: Props) {
           />
         )}
         <canvas ref={canvasRef} className="nc-canvas" aria-hidden="true" />
+        <div ref={videoBoxRef} className="nc-videos" aria-hidden="true" />
         <div className="nc-grades" aria-hidden="true">
           {chapters.map((c, i) => (
             <div

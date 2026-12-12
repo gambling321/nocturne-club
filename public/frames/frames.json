@@ -41,7 +41,20 @@
       "captionIn": 0.15,
       "captionOut": 0.8,
       "poster": "frames/intro/desktop/in_0001.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/intro_desktop.mp4",
+          "frames": 191,
+          "bytes": 2285274
+        },
+        "mobile": {
+          "src": "film/v1/intro_mobile.mp4",
+          "frames": 191,
+          "bytes": 900024
+        }
+      }
     },
     {
       "id": "blackjack",
@@ -74,7 +87,20 @@
       "captionOut": 0.85,
       "poster": "frames/blackjack/desktop/bj_0001.webp",
       "cover": "frames/blackjack/desktop/bj_0169.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/blackjack_desktop.mp4",
+          "frames": 335,
+          "bytes": 4151303
+        },
+        "mobile": {
+          "src": "film/v1/blackjack_mobile.mp4",
+          "frames": 335,
+          "bytes": 1697281
+        }
+      }
     },
     {
       "id": "baccarat",
@@ -112,7 +138,20 @@
       "captionOut": 0.8,
       "poster": "frames/baccarat/desktop/bc_0001.webp",
       "cover": "frames/baccarat/desktop/bc_0099.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/baccarat_desktop.mp4",
+          "frames": 191,
+          "bytes": 2552969
+        },
+        "mobile": {
+          "src": "film/v1/baccarat_mobile.mp4",
+          "frames": 191,
+          "bytes": 999109
+        }
+      }
     },
     {
       "id": "dragontiger",
@@ -138,7 +177,20 @@
       "captionOut": 0.8,
       "poster": "frames/dragontiger/desktop/dt_0001.webp",
       "cover": "frames/dragontiger/desktop/dt_0015.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/dragontiger_desktop.mp4",
+          "frames": 191,
+          "bytes": 2674812
+        },
+        "mobile": {
+          "src": "film/v1/dragontiger_mobile.mp4",
+          "frames": 191,
+          "bytes": 1031183
+        }
+      }
     },
     {
       "id": "hilo",
@@ -164,7 +216,20 @@
       "captionOut": 0.8,
       "poster": "frames/hilo/desktop/hl_0001.webp",
       "cover": "frames/hilo/desktop/hl_0079.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/hilo_desktop.mp4",
+          "frames": 191,
+          "bytes": 2361877
+        },
+        "mobile": {
+          "src": "film/v1/hilo_mobile.mp4",
+          "frames": 191,
+          "bytes": 944495
+        }
+      }
     },
     {
       "id": "roulette",
@@ -197,7 +262,20 @@
       "captionOut": 0.8,
       "poster": "frames/roulette/desktop/rl_0001.webp",
       "cover": "frames/roulette/desktop/rl_0119.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/roulette_desktop.mp4",
+          "frames": 239,
+          "bytes": 3642419
+        },
+        "mobile": {
+          "src": "film/v1/roulette_mobile.mp4",
+          "frames": 239,
+          "bytes": 1463313
+        }
+      }
     },
     {
       "id": "slots",
@@ -223,7 +301,20 @@
       "captionOut": 0.8,
       "poster": "frames/slots/desktop/sl_0001.webp",
       "cover": "frames/slots/desktop/sl_0119.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/slots_desktop.mp4",
+          "frames": 239,
+          "bytes": 2944975
+        },
+        "mobile": {
+          "src": "film/v1/slots_mobile.mp4",
+          "frames": 239,
+          "bytes": 1206159
+        }
+      }
     },
     {
       "id": "dice",
@@ -249,7 +340,20 @@
       "captionOut": 0.8,
       "poster": "frames/dice/desktop/dc_0001.webp",
       "cover": "frames/dice/desktop/dc_0079.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/dice_desktop.mp4",
+          "frames": 239,
+          "bytes": 2262427
+        },
+        "mobile": {
+          "src": "film/v1/dice_mobile.mp4",
+          "frames": 239,
+          "bytes": 905337
+        }
+      }
     },
     {
       "id": "plinko",
@@ -275,7 +379,20 @@
       "captionOut": 0.8,
       "poster": "frames/plinko/desktop/pl_0001.webp",
       "cover": "frames/plinko/desktop/pl_0119.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/plinko_desktop.mp4",
+          "frames": 239,
+          "bytes": 2953772
+        },
+        "mobile": {
+          "src": "film/v1/plinko_mobile.mp4",
+          "frames": 239,
+          "bytes": 1114007
+        }
+      }
     },
     {
       "id": "arrival",
@@ -305,7 +422,20 @@
       "captionIn": 0.25,
       "captionOut": 1,
       "poster": "frames/arrival/desktop/ar_0001.webp",
-      "fadeVh": 0
+      "fadeVh": 0,
+      "video": {
+        "fps": 30,
+        "desktop": {
+          "src": "film/v1/arrival_desktop.mp4",
+          "frames": 191,
+          "bytes": 2610007
+        },
+        "mobile": {
+          "src": "film/v1/arrival_mobile.mp4",
+          "frames": 191,
+          "bytes": 1009691
+        }
+      }
     }
   ]
 }

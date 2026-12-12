@@ -3,6 +3,7 @@
 import { FrameStore, type LoadFn } from "./loader";
 import { buildLayout, captionOpacity, damp, locate, type ChapterLayout, type FrameMap } from "./mapping";
 import { CanvasRenderer } from "./renderer";
+import { VideoFilm, type FilmClip } from "./video";
 
 export type EngineChapter = {
   id: string;
@@ -25,6 +26,18 @@ export type EngineElements = {
   captions: (HTMLElement | null)[];
   grades: (HTMLElement | null)[];
   progress: HTMLElement | null;
+  /** Box for the <video> elements (video film only). */
+  videoBox?: HTMLElement | null;
+};
+
+/** Video film instead of single pictures (one clip per chapter, same frame counts). */
+export type EngineVideo = {
+  clips: FilmClip[];
+  fps: number;
+  loadAll: boolean;
+  concurrency: number;
+  /** Videos do not work: the page switches to the picture-by-picture film. */
+  onFail: (reason: string) => void;
 };
 
 export type EngineOptions = {
@@ -44,6 +57,8 @@ export type EngineOptions = {
   onReady: () => void;
   onProgress: (fraction: number) => void;
   onFatal: (reason: string) => void;
+  /** When set, the film plays from videos; load/budget/prefetch are then unused. */
+  video?: EngineVideo;
   log?: (...args: unknown[]) => void;
 };
 
@@ -94,6 +109,7 @@ export class LobbyEngine {
   /** the film is behind the scroll position and waits for the next decoded frame */
   private waiting = false;
   private lagging = false;
+  private video?: VideoFilm;
 
   constructor(el: EngineElements, opts: EngineOptions) {
     this.el = el;
@@ -114,6 +130,40 @@ export class LobbyEngine {
       onFrame: (i) => this.onFrame(i),
       onFatal: (reason) => { if (!this.destroyed) opts.onFatal(reason); },
     });
+    if (opts.video) {
+      if (!el.videoBox) throw new Error("Video-Film ohne Container");
+      const v = opts.video;
+      this.video = new VideoFilm({
+        clips: v.clips,
+        fps: v.fps,
+        box: el.videoBox,
+        loadAll: v.loadAll,
+        concurrency: v.concurrency,
+        onChange: () => this.onVideo(),
+        onBytes: () => { if (!this.ready && !this.destroyed) this.checkReady(); },
+        onFatal: (reason) => { if (!this.destroyed) v.onFail(reason); },
+        log: opts.log,
+      });
+    }
+  }
+
+  /** Something is on screen (canvas picture or video frame). */
+  private get hasDrawn() {
+    return this.video ? this.video.hasShown : this.renderer.hasDrawn;
+  }
+
+  /** Can global frame g be shown without waiting? */
+  private available(g: number) {
+    if (this.video) return this.video.canShow(g);
+    return this.store.settled(g) || this.store.settled(g - 1) || this.store.settled(g + 1);
+  }
+
+  private onVideo() {
+    if (this.destroyed) return;
+    this.checkReady();
+    this.dirty = true;
+    this.waiting = false;
+    this.wake();
   }
 
   start() {
@@ -139,10 +189,12 @@ export class LobbyEngine {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.store.dispose();
+    this.video?.dispose();
   }
 
   /** For the watchdog: has anything been drawn yet, and how did loading go? */
   health() {
+    if (this.video) return { drawn: this.video.hasShown, loaded: this.video.readyCount, failed: 0, lastError: "" };
     return { drawn: this.renderer.hasDrawn, loaded: this.store.successes, failed: this.store.failures, lastError: this.store.lastError };
   }
 
@@ -202,8 +254,11 @@ export class LobbyEngine {
       // Big jump whose picture is not there yet: keep the old picture (and its name) and load at the target.
       const tg = this.frameAt(this.smooth);
       const dir: 1 | -1 = this.smooth >= this.lastDrawnP ? 1 : -1;
-      this.opts.onFocus?.(tg, dir);
-      this.store.focus(tg, dir);
+      if (this.video) this.video.focus(tg);
+      else {
+        this.opts.onFocus?.(tg, dir);
+        this.store.focus(tg, dir);
+      }
     }
     if (this.dirty || moved) {
       if (moved && this.lastDrawnP >= 0) this.direction = shown >= this.lastDrawnP ? 1 : -1;
@@ -229,7 +284,7 @@ export class LobbyEngine {
 
   /** Tells the page when the film clearly falls behind the scroll position (visitor scrolls too fast). */
   private reportLag() {
-    if (!this.opts.onLag || !this.opts.chapters.length || !this.renderer.hasDrawn) return;
+    if (!this.opts.onLag || !this.opts.chapters.length || !this.hasDrawn) return;
     // smooth (not target): the normal wheel smoothing is not "too fast", only missing pictures are
     const behind = Math.abs(this.frameAt(this.smooth) - this.currentG);
     const next = this.lagging ? behind > LAG_OFF_FRAMES : behind > LAG_ON_FRAMES;
@@ -250,17 +305,14 @@ export class LobbyEngine {
 
   /** How far towards `to` the film can go with the pictures that are decoded. */
   private reachable(from: number, to: number, jump: boolean) {
-    if (from < 0 || from === to || !this.renderer.hasDrawn || !this.opts.chapters.length) return to;
-    if (jump) {
-      const g = Math.round(this.frameAt(to));
-      return this.store.settled(g) || this.store.settled(g - 1) || this.store.settled(g + 1) ? to : from;
-    }
+    if (from < 0 || from === to || !this.hasDrawn || !this.opts.chapters.length) return to;
+    if (jump) return this.available(Math.round(this.frameAt(to))) ? to : from;
     const steps = 40;
     let ok = from;
     for (let k = 1; k <= steps; k++) {
       const p = from + ((to - from) * k) / steps;
       const g = Math.round(this.frameAt(p));
-      if (this.store.settled(g) || this.store.settled(g - 1) || this.store.settled(g + 1)) ok = p;
+      if (this.available(g)) ok = p;
       else break;
     }
     return ok;
@@ -277,6 +329,12 @@ export class LobbyEngine {
 
   private checkReady() {
     if (this.ready) return;
+    if (this.video) {
+      const fraction = this.video.hasShown ? 1 : this.video.clipProgress(Math.round(this.currentG));
+      if (fraction !== this.lastReadyFraction) { this.lastReadyFraction = fraction; this.opts.onProgress(fraction); }
+      if (this.video.hasShown) { this.ready = true; this.opts.onReady(); }
+      return;
+    }
     const g = Math.round(this.currentG);
     const start = Math.max(0, g - 4), end = Math.min(this.store.total, start + READY_FRAMES);
     const needed = Math.max(1, end - start);
@@ -302,31 +360,38 @@ export class LobbyEngine {
     this.nextHead = next ? nextOff : -1;
     const extra: number[] = [];
     if (next) for (let i = 0; i < Math.min(this.opts.prefetch, next.count); i++) extra.push(nextOff + i);
-    this.opts.onFocus?.(this.currentG, this.direction);
-    this.store.focus(this.currentG, this.direction, extra);
     this.dbg = { index: loc.index, t: loc.t, frame: frameF, blend: loc.blend };
+    if (this.video) {
+      // video film: the browser shows the frame itself (no canvas, no crossfades: the footage is continuous)
+      this.video.show(Math.round(this.currentG));
+      this.drawnG = this.video.shownG;
+      if (this.video.hasShown && !this.el.root.dataset.drawn) this.el.root.dataset.drawn = "1";
+    } else {
+      this.opts.onFocus?.(this.currentG, this.direction);
+      this.store.focus(this.currentG, this.direction, extra);
 
-    // --- canvas
-    // Always one whole frame: overlaying two neighbouring frames caused ghosting
-    // (double images) because the drone moves a lot between frames.
-    const a = Math.min(ch.count - 1, Math.round(frameF));
-    // Not decoded yet (fast scroll): nearest decoded neighbour, also across the chapter join
-    // (the footage is continuous) – but never a far-away frame that would jump back afterwards.
-    const g = off + a;
-    const hit = this.store.has(g) ? { index: g, frame: this.store.get(g)! }
-      : this.store.nearest(g, g - MAX_FALLBACK, g + MAX_FALLBACK)
-      ?? (this.renderer.hasDrawn ? undefined : this.store.nearest(g));
-    const base = hit?.frame;
-    if (hit && base) {
-      this.drawnG = hit.index;
-      this.renderer.draw(base, 1, ch.focusX, ch.focusY);
-      if (next && loc.blend > 0) {
-        const head = this.store.get(nextOff) ?? this.store.nearest(nextOff, nextOff, nextOff + next.count - 1)?.frame;
-        if (head) this.renderer.draw(head, loc.blend, next.focusX, next.focusY);
+      // --- canvas
+      // Always one whole frame: overlaying two neighbouring frames caused ghosting
+      // (double images) because the drone moves a lot between frames.
+      const a = Math.min(ch.count - 1, Math.round(frameF));
+      // Not decoded yet (fast scroll): nearest decoded neighbour, also across the chapter join
+      // (the footage is continuous) – but never a far-away frame that would jump back afterwards.
+      const g = off + a;
+      const hit = this.store.has(g) ? { index: g, frame: this.store.get(g)! }
+        : this.store.nearest(g, g - MAX_FALLBACK, g + MAX_FALLBACK)
+        ?? (this.renderer.hasDrawn ? undefined : this.store.nearest(g));
+      const base = hit?.frame;
+      if (hit && base) {
+        this.drawnG = hit.index;
+        this.renderer.draw(base, 1, ch.focusX, ch.focusY);
+        if (next && loc.blend > 0) {
+          const head = this.store.get(nextOff) ?? this.store.nearest(nextOff, nextOff, nextOff + next.count - 1)?.frame;
+          if (head) this.renderer.draw(head, loc.blend, next.focusX, next.focusY);
+        }
+        if (this.renderer.hasDrawn && !this.el.root.dataset.drawn) this.el.root.dataset.drawn = "1";
       }
-      if (this.renderer.hasDrawn && !this.el.root.dataset.drawn) this.el.root.dataset.drawn = "1";
+      // else: keep the previous canvas content – never a blank frame.
     }
-    // else: keep the previous canvas content – never a blank frame.
 
     // --- captions (only current chapter can be visible)
     chapters.forEach((c, i) => {
@@ -374,15 +439,22 @@ export class LobbyEngine {
     this.debugAt = now;
     const c = this.opts.chapters[this.dbg.index];
     const win = this.store.windowRange;
+    const v = this.video;
+    const loading = v ? [
+      `video    ${v.readyCount}/${v.clipCount} clips  loading ${v.loadingCount}`,
+      `bytes    ${(v.loadedBytes / 1e6).toFixed(1)} / ${(v.totalBytes / 1e6).toFixed(1)} MB`,
+    ] : [
+      `decoded  ${this.store.decodedCount}  inflight ${this.store.inflightCount}`,
+      `window   ${win.start}–${win.end} of ${this.store.total}`,
+      `failed   ${this.store.failures}  ok ${this.store.successes}`,
+    ];
     el.textContent = [
       `mode     ${this.opts.mode}`,
       `p        ${this.smooth.toFixed(4)}  (target ${this.target.toFixed(4)})`,
       `chapter  ${this.dbg.index + 1}/${this.opts.chapters.length} ${c?.id ?? "-"}`,
       `t        ${this.dbg.t.toFixed(3)}  blend ${this.dbg.blend.toFixed(2)}`,
       `frame    ${this.dbg.frame.toFixed(2)} / ${(c?.count ?? 1) - 1}  (global ${this.currentG.toFixed(1)}, drawn ${this.drawnG})`,
-      `decoded  ${this.store.decodedCount}  inflight ${this.store.inflightCount}`,
-      `window   ${win.start}–${win.end} of ${this.store.total}`,
-      `failed   ${this.store.failures}  ok ${this.store.successes}`,
+      ...loading,
       `fps      ${idle ? "idle" : this.fps}`,
     ].join("\n");
   }

@@ -109,3 +109,33 @@ describe("URL-Schalter", () => {
     expect(readLobbyFlags("")).toMatchObject({ placeholder: false, forceStatic: false });
   });
 });
+
+describe("Video-Film im Manifest", () => {
+  const video = (over: Record<string, unknown> = {}) => ({
+    fps: 30,
+    desktop: { src: "film/v1/blackjack_desktop.mp4", frames: 168, bytes: 4000000 },
+    mobile: { src: "film/v1/blackjack_mobile.mp4", frames: 168, bytes: 1500000 },
+    ...over,
+  });
+
+  it("übernimmt gültige Videos", () => {
+    const c = validateManifest({ version: 1, chapters: [chapter({ video: video() })] }).chapters[0]!;
+    expect(c.video).toEqual(video());
+  });
+
+  it("verwirft Videos mit anderer Bildanzahl, fremden Adressen oder ohne fps", () => {
+    const one = (v: unknown) => validateManifest({ version: 1, chapters: [chapter({ video: v })] }).chapters[0]!.video;
+    expect(one(video({ desktop: { src: "film/v1/x.mp4", frames: 100, bytes: 1 } }))?.desktop).toBeUndefined();
+    expect(one(video({ desktop: { src: "https://evil.example/x.mp4", frames: 168 } }))?.desktop).toBeUndefined();
+    expect(one(video({ desktop: { src: "film/v1/x.webm", frames: 168 } }))?.desktop).toBeUndefined();
+    expect(one(video({ fps: 0 }))).toBeUndefined();
+    expect(one(undefined)).toBeUndefined();
+    // the chapter itself stays usable
+    expect(validateManifest({ version: 1, chapters: [chapter({ video: "kaputt" })] }).chapters).toHaveLength(1);
+  });
+
+  it("Schalter ?lobby=frames und ?lobby=failvideo", () => {
+    expect(readLobbyFlags("?lobby=frames")).toMatchObject({ noVideo: true, failVideo: false });
+    expect(readLobbyFlags("?lobby=failvideo")).toMatchObject({ noVideo: false, failVideo: true });
+  });
+});

@@ -15,6 +15,10 @@ export type LobbyFlags = {
   intro: boolean;
   /** ?lobby=failframes – every frame request fails (tests auto-fallback) */
   failFrames: boolean;
+  /** ?lobby=frames – picture-by-picture film instead of the videos */
+  noVideo: boolean;
+  /** ?lobby=failvideo – every video download fails (tests the switch to pictures) */
+  failVideo: boolean;
 };
 
 export function readLobbyFlags(search: string): LobbyFlags {
@@ -29,6 +33,8 @@ export function readLobbyFlags(search: string): LobbyFlags {
     reduced: modes.has("reduced"),
     intro: modes.has("intro"),
     failFrames: modes.has("failframes"),
+    noVideo: modes.has("frames"),
+    failVideo: modes.has("failvideo"),
   };
 }
 
