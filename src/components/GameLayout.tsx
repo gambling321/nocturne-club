@@ -11,6 +11,8 @@ interface GameLayoutProps {
   children: ReactNode;
   /** table games: the table uses the full width, rules go below */
   wide?: boolean;
+  /** back link (default: the lobby) */
+  back?: { to: string; label: string };
 }
 
 type FsDocument = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
@@ -77,7 +79,7 @@ function useFullscreen(ref: React.RefObject<HTMLElement | null>) {
 /** set when the view is switched while in fullscreen, so the newly shown view opens in fullscreen too */
 let carryFullscreen = false;
 
-export function GameLayout({ eyebrow, title, description, rules, children, wide = false }: GameLayoutProps) {
+export function GameLayout({ eyebrow, title, description, rules, children, wide = false, back }: GameLayoutProps) {
   const panelRef = useRef<HTMLElement>(null);
   const fs = useFullscreen(panelRef);
   const view = useViewMode();
@@ -107,7 +109,7 @@ export function GameLayout({ eyebrow, title, description, rules, children, wide 
   return (
     <main className="game-page">
       <div className="game-heading content-width">
-        <Link className="back-link" to="/"><ArrowLeft size={16} /> Zurück zur Lobby</Link>
+        <Link className="back-link" to={back?.to ?? "/"}><ArrowLeft size={16} /> {back?.label ?? "Zurück zur Lobby"}</Link>
         <div>
           <span className="eyebrow">{eyebrow}</span>
           <h1>{title}</h1>

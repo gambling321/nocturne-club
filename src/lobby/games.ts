@@ -10,7 +10,7 @@ export type LobbyGame = {
 export const lobbyGames: LobbyGame[] = [
   { id: "blackjack", name: "Blackjack", route: "/blackjack", line: "Eine stille Partie am grünen Filz." },
   { id: "roulette", name: "Roulette", route: "/roulette", line: "Messing, dunkles Holz und der Moment vor dem Fall der Kugel." },
-  { id: "slots", name: "Slots", route: "/slots", line: "Drei Walzen in einem polierten Gehäuse." },
+  { id: "slots", name: "Slots", route: "/slots", line: "Zehn Slots – mit Freispielen, Multiplikatoren und Auto-Spin." },
   { id: "dice", name: "Dice", route: "/dice", line: "Elfenbein auf Filz. Ein Wurf, eine klare Chance." },
   { id: "plinko", name: "Plinko", route: "/plinko", line: "Eine Kugel, eine Wand aus Messingstiften." },
   { id: "baccarat", name: "Baccarat", route: "/baccarat", line: "Die klassische Partie in ruhigem Tempo." },

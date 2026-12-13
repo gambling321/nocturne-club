@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { Switchable } from "./components/ViewMode";
@@ -27,6 +28,11 @@ import { VideoPoker } from "./pages/VideoPoker";
 import { DragonTiger } from "./pages/DragonTiger";
 import { CoinFlip } from "./pages/CoinFlip";
 
+// the slot pages are only loaded when someone opens them
+const SlotsHub = lazy(() => import("./pages/slots/SlotsHub"));
+const SlotGamePage = lazy(() => import("./pages/slots/SlotGame"));
+const slotPage = (page: React.ReactNode) => <Suspense fallback={<main className="game-page" />}>{page}</Suspense>;
+
 export default function App() {
   return (
     <Routes>
@@ -34,7 +40,9 @@ export default function App() {
         <Route path="/" element={<Lobby />} />
         <Route path="/roulette" element={<Switchable table={<Roulette />} classic={<RouletteClassic />} />} />
         <Route path="/blackjack" element={<Switchable table={<Blackjack />} classic={<BlackjackClassic />} />} />
-        <Route path="/slots" element={<Switchable table={<Slots />} classic={<SlotsClassic />} />} />
+        <Route path="/slots" element={slotPage(<SlotsHub />)} />
+        <Route path="/slots/nocturne-reels" element={<Switchable table={<Slots />} classic={<SlotsClassic />} />} />
+        <Route path="/slots/:id" element={slotPage(<SlotGamePage />)} />
         <Route path="/dice" element={<Switchable table={<Dice />} classic={<DiceClassic />} />} />
         <Route path="/hilo" element={<Switchable table={<HiLo />} classic={<HiLoClassic />} />} />
         <Route path="/plinko" element={<Plinko />} />
