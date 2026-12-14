@@ -16,11 +16,11 @@ export type SlotDef = {
   logic: SlotLogic;
 };
 
-const LINES_5X3 = [
+export const LINES_5X3 = [
   [1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2],
   [0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [0, 1, 1, 1, 0],
 ];
-const LINES_5X4 = [
+export const LINES_5X4 = [
   [0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [2, 2, 2, 2, 2], [3, 3, 3, 3, 3],
   [0, 1, 2, 1, 0], [1, 2, 3, 2, 1], [3, 2, 1, 2, 3], [2, 1, 0, 1, 2],
   [0, 1, 1, 1, 0], [1, 2, 2, 2, 1], [2, 3, 3, 3, 2], [3, 2, 2, 2, 3],
@@ -29,7 +29,7 @@ const LINES_5X4 = [
 ];
 
 /** card symbols A K Q J 10 with pays for 3/4/5 on a line */
-function ranks(k: number, low: [number, number, number], high: [number, number, number]): SymDef[] {
+export function ranks(k: number, low: [number, number, number], high: [number, number, number]): SymDef[] {
   const p = (x: [number, number, number], f: number) => scaled(k, { 3: x[0] * f, 4: x[1] * f, 5: x[2] * f });
   return [
     { id: "r10", name: "Zehn", pays: p(low, 1) },
@@ -39,7 +39,7 @@ function ranks(k: number, low: [number, number, number], high: [number, number, 
     { id: "ra", name: "Ass", pays: p(high, 1.25) },
   ];
 }
-const rankWeights = (w: number) => ({ r10: w, rj: w, rq: w, rk: w, ra: w });
+export const rankWeights = (w: number) => ({ r10: w, rj: w, rq: w, rk: w, ra: w });
 
 /* -------------------------------------------------------------- */
 

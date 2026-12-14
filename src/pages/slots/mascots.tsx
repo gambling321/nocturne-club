@@ -1,20 +1,9 @@
 // Own cartoon mascots for the video slots (hand-drawn SVG, bold outlines).
 // `head` crops the drawing to the head, used for the wild symbol.
-import type { ReactNode } from "react";
 
-const O = "#22152b";
+import { Art, O, type MascotProps } from "./mascotArt";
+import { MORE_MASCOTS } from "./mascots2";
 
-function Art({ full, head, isHead, label, children }: { full: string; head: string; isHead?: boolean; label: string; children: ReactNode }) {
-  return (
-    <svg viewBox={isHead ? head : full} className="sm-mascot-svg" role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
-      <g stroke={O} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round">
-        {children}
-      </g>
-    </svg>
-  );
-}
-
-export type MascotProps = { head?: boolean };
 
 export function KaterMascot({ head }: MascotProps) {
   return (
@@ -273,5 +262,6 @@ export const MASCOTS = {
   drache: DracheMascot,
   eule: EuleMascot,
   frosch: FroschMascot,
+  ...MORE_MASCOTS,
 } as const;
 export type MascotId = keyof typeof MASCOTS;

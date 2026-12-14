@@ -1,12 +1,17 @@
 // "Slots" in the menu leads here: every slot as a card.
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { SLOT_ENTRIES } from "./catalog";
+import { GROUP_LABELS, SLOT_ENTRIES, type SlotGroup } from "./catalog";
 import { MASCOTS } from "./mascots";
 import { SymbolArt } from "./symbols";
 import "./slots.css";
 
+const GROUPS = Object.keys(GROUP_LABELS) as SlotGroup[];
+
 export function SlotsHub() {
+  const [group, setGroup] = useState<SlotGroup | "all">("all");
+  const shown = group === "all" ? SLOT_ENTRIES : SLOT_ENTRIES.filter((slot) => slot.group === group);
   return (
     <main className="game-page">
       <div className="content-width">
@@ -14,10 +19,20 @@ export function SlotsHub() {
         <header className="hub-head">
           <span className="eyebrow">{SLOT_ENTRIES.length} SLOTS</span>
           <h1>Slots</h1>
-          <p>Klassiker, Video-Slots mit Freispielen und Felder mit nachfallenden Symbolen. Gespielt wird nur mit virtuellen Tokens.</p>
+          <p>Klassiker, Video-Slots mit Freispielen, Cluster-Felder, Respins und Glücksrad. Gespielt wird nur mit virtuellen Tokens.</p>
         </header>
+        <div className="hub-filter" role="group" aria-label="Slots filtern">
+          <button type="button" className={group === "all" ? "is-on" : ""} aria-pressed={group === "all"} onClick={() => setGroup("all")}>
+            Alle <small>{SLOT_ENTRIES.length}</small>
+          </button>
+          {GROUPS.map((g) => (
+            <button key={g} type="button" className={group === g ? "is-on" : ""} aria-pressed={group === g} onClick={() => setGroup(g)}>
+              {GROUP_LABELS[g]} <small>{SLOT_ENTRIES.filter((slot) => slot.group === g).length}</small>
+            </button>
+          ))}
+        </div>
         <ul className="hub-grid">
-          {SLOT_ENTRIES.map((slot) => {
+          {shown.map((slot) => {
             const Mascot = slot.mascot ? MASCOTS[slot.mascot] : null;
             return (
               <li key={slot.id}>

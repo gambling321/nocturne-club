@@ -1,6 +1,6 @@
 // The screen for every video slot: machine, control bar (bet, auto spin, fast mode, spin),
 // free spin overlays and pay table. The round itself is worked out by machine.ts.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { Minus, Plus, RotateCw, Square, Zap } from "lucide-react";
@@ -12,7 +12,7 @@ import { formatTokens, sleep } from "../../lib/format";
 import { secureInt } from "../../lib/random";
 import type { HistoryItem } from "../../types";
 import { slotEntry, type SlotEntry } from "./catalog";
-import { pickW, playRound, reelTable, type Cell, type Grid, type Spin, type Step } from "./machine";
+import { pickW, playRound, reelTable, type Cell, type Grid, type Pos, type Round, type Spin, type Step } from "./machine";
 import { MASCOTS } from "./mascots";
 import { cryptoPick, LINE_COLORS, outcome, payoutTokens, readFast, times, visualPick, writeFast } from "./SlotKit";
 import { num, SymbolArt } from "./symbols";
@@ -27,8 +27,11 @@ const FAST: Timing = { reel: (c) => 0.3 + c * 0.06, win: 420, pop: 150, drop: 30
 
 type StripCell = { id: string; v?: number };
 type Highlight = { cells: Set<string>; lines: number[] } | null;
-type Overlay = { kind: "fs-start" | "fs-more" | "fs-end"; n: number; win?: number } | null;
-type FsState = { left: number; played: number } | null;
+type Overlay =
+  | { kind: "fs-start" | "fs-more" | "fs-end" | "hold-start" | "hold-end"; n: number; win?: number; book?: string }
+  | { kind: "wheel"; n: number; index: number; win: number; factor: number; done: boolean }
+  | null;
+type FsState = { label: string; value: string } | null;
 
 const posKey = (c: number, r: number) => `${c}-${r}`;
 
@@ -59,7 +62,8 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
   const logic = def.logic;
   const drop = def.renderer === "drop";
   const wild = logic.symbols.find((s) => s.role === "wild");
-  const scatterName = logic.symbols.find((s) => s.role === "scatter")?.name ?? "Bonus";
+  const scatterName = logic.symbols.find((s) => s.role === "scatter")?.name ?? (logic.wildScatter ? wild?.name : undefined) ?? "Bonus";
+  const coinName = logic.symbols.find((s) => s.role === "coin")?.name ?? "Münze";
   const names = Object.fromEntries(logic.symbols.map((s) => [s.id, s.name]));
   const Mascot = entry.mascot ? MASCOTS[entry.mascot] : null;
 
@@ -83,6 +87,10 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [fsState, setFsState] = useState<FsState>(null);
   const [multBadge, setMultBadge] = useState<string | null>(null);
+  const [bookSym, setBookSym] = useState<string | null>(null);
+  const [bookCols, setBookCols] = useState<{ cols: number[]; id: string } | null>(null);
+  const [spots, setSpots] = useState<number[] | null>(null);
+  const [reveal, setReveal] = useState<Set<string> | null>(null);
   const [roundWin, setRoundWin] = useState(0);
   const [busy, setBusy] = useState(false);
   const [bet, setBet] = useState(10);
@@ -143,6 +151,7 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
 
   async function spinReels(spin: Spin) {
     const final = spin.steps[0]!.grid;
+    const shown = spin.before ?? final;
     setHl(null);
     setLanded(false);
     const quick = turboRef.current;
@@ -150,15 +159,31 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
       final.map((col, c) => {
         const now = current[c] ?? [];
         const visible = now.slice(Math.max(0, now.length - logic.rows));
-        const table = reelTable(logic, spin.free, c);
+        const table = reelTable(logic, spin.phase, c);
         const filler = Array.from({ length: (quick ? 4 : 9) + c * (quick ? 1 : 3) }, () => ({ id: pickW(table, visualPick) }));
-        return [...visible, ...filler, ...col.map((cell) => ({ id: cell.id, v: cell.v }))];
+        return [...visible, ...filler, ...shown[c]!.map((cell) => ({ id: cell.id, v: cell.v }))];
       }),
     );
     showGrid(final);
     setSpinId((n) => n + 1);
     await sleep(t().reel(logic.cols - 1) * 1000 + 80);
     setLanded(true);
+    if (spin.before) {
+      // the mystery boxes open: all turn into the same symbol
+      await sleep(t().extra * 0.45);
+      const opened = new Set<string>();
+      final.forEach((col, c) => col.forEach((cell, r) => { if (cell.revealed) opened.add(posKey(c, r)); }));
+      setStrips((current) =>
+        current.map((strip, c) => {
+          const copy = strip.slice();
+          final[c]!.forEach((cell, r) => { copy[copy.length - logic.rows + r] = { id: cell.id, v: cell.v }; });
+          return copy;
+        }),
+      );
+      setReveal(opened);
+      await sleep(t().extra * 0.8);
+      setReveal(null);
+    }
     if (final.some((col) => col.some((cell) => cell.expanded))) await sleep(t().extra * 0.7);
   }
 
@@ -184,11 +209,12 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
       const step = spin.steps[i]!;
       if (drop) await dropStepIn(step, i, before);
       else if (i === 0) await spinReels(spin);
+      if (logic.spots) setSpots(step.spots ?? null);
       before = step.grid;
       if ((logic.ladder || logic.fs?.ladder || logic.fs?.progressive) && step.mult > 1) setMultBadge(`×${num(step.mult)}`);
       if (!step.wins.length) continue;
       const cells = new Set(step.wins.flatMap((w) => w.cells.map(([c, r]) => posKey(c, r))));
-      setHl({ cells, lines: step.wins.flatMap((w) => (w.line === undefined ? [] : [w.line])) });
+      setHl({ cells, lines: [...new Set(step.wins.flatMap((w) => (w.line === undefined ? [] : [w.line])))] });
       acc.value += step.win;
       setRoundWin(payoutTokens(stake, acc.value));
       showPopup(`+${formatTokens(payoutTokens(stake, step.win))}${step.mult > 1 ? `  (×${num(step.mult)})` : ""}`);
@@ -196,8 +222,20 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
       if (drop && step.removed.length) {
         setRemoved(new Set(step.removed));
         setPhase("pop");
+        if (step.spotsAfter) setSpots(step.spotsAfter);
         await sleep(t().pop);
       }
+      setHl(null);
+    }
+    if (spin.book) {
+      const { cols: bc, symbol } = spin.book;
+      setBookCols({ cols: bc, id: symbol });
+      setHl({ cells: new Set(bc.flatMap((c) => Array.from({ length: logic.rows }, (_, r) => posKey(c, r)))), lines: [] });
+      acc.value += spin.book.win;
+      setRoundWin(payoutTokens(stake, acc.value));
+      showPopup(`${names[symbol]} auf allen Linien +${formatTokens(payoutTokens(stake, spin.book.win))}`);
+      await sleep(t().extra * 1.5);
+      setBookCols(null);
       setHl(null);
     }
     const stepSum = spin.steps.reduce((s, x) => s + x.win, 0);
@@ -209,10 +247,20 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
       showPopup(`Freispiel-Gewinn ×${num(logic.fs.multiplier)}`);
       await sleep(t().extra);
     }
+    if (spin.lucky && spin.lucky > 1) {
+      setMultBadge(`×${num(spin.lucky)}`);
+      showPopup(`${spin.free ? "Disco" : "Glücks"}-Multiplikator ×${num(spin.lucky)}`);
+      await sleep(t().extra * 1.2);
+      setMultBadge(null);
+    }
     if (spin.collectWin > 0) {
       setHl({ cells: new Set(spin.collectCells.map(([c, r]) => posKey(c, r))), lines: [] });
-      showPopup(`Eingesammelt +${formatTokens(payoutTokens(stake, spin.collectWin))}`);
+      showPopup(`${spin.phase === "hold" ? "Summe" : "Eingesammelt"} +${formatTokens(payoutTokens(stake, spin.collectWin))}`);
       await sleep(t().extra);
+    }
+    if (spin.phase === "hold" && spin.hold?.fresh && !spin.collectWin) {
+      showPopup(spin.hold.fresh === 1 ? `Neu: 1 ${coinName} – wieder ${logic.hold!.respins} Respins` : `Neu: ${spin.hold.fresh}× ${coinName} – wieder ${logic.hold!.respins} Respins`);
+      await sleep(t().extra * 0.8);
     }
     if (spin.scatterWin > 0 || spin.awarded > 0) {
       setHl({ cells: new Set(spin.scatterCells.map(([c, r]) => posKey(c, r))), lines: [] });
@@ -240,7 +288,7 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
     let round = playRound(logic, cryptoPick, keyRef.current);
     // local testing only: "?bonus" in the address forces free spins (does nothing on the live site)
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("bonus")) {
-      for (let i = 0; i < 5000 && !round.free.length; i += 1) round = playRound(logic, cryptoPick, keyRef.current);
+      for (let i = 0; i < 20000 && !round.free.length && !round.wheel; i += 1) round = playRound(logic, cryptoPick, keyRef.current);
     }
     keyRef.current += 100_000;
     const acc = { value: 0 };
@@ -248,12 +296,17 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
     await playSpin(round.base, stake, acc);
     setMultBadge(null);
 
-    if (round.free.length && alive.current) {
+    if (round.wheel && alive.current) await playWheel(round, stake, acc);
+
+    if (round.bonus === "hold" && alive.current) await playHold(round, stake, acc);
+
+    if (round.bonus === "free" && alive.current) {
       const fsStart = acc.value;
       setPopup(null);
-      setOverlay({ kind: "fs-start", n: round.base.awarded });
-      await waitOverlay(t().overlay);
+      setOverlay({ kind: "fs-start", n: round.base.awarded, book: round.book });
+      await waitOverlay(t().overlay * (round.book ? 1.3 : 1));
       setOverlay(null);
+      if (round.book) setBookSym(round.book);
       let left = round.base.awarded;
       let played = 0;
       if (logic.fs?.multiplier) setMultBadge(`×${num(logic.fs.multiplier)}`);
@@ -262,13 +315,13 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
         if (!alive.current) break;
         left -= 1;
         played += 1;
-        setFsState({ left, played });
+        setFsState({ label: "Freispiele", value: `${played} / ${played + left}` });
         await playSpin(spin, stake, acc);
         if (logic.fs?.multiAdd && spin.fsMult > 0) setMultBadge(`×${num(spin.fsMult)}`);
         if (logic.fs?.progressive) setMultBadge(`×${num(spin.fsMult)}`);
         if (spin.awarded) {
           left += spin.awarded;
-          setFsState({ left, played });
+          setFsState({ label: "Freispiele", value: `${played} / ${played + left}` });
           setOverlay({ kind: "fs-more", n: spin.awarded });
           await waitOverlay(t().overlay * 0.6);
           setOverlay(null);
@@ -281,13 +334,15 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
       setOverlay(null);
       setFsState(null);
       setMultBadge(null);
+      setBookSym(null);
+      setSpots(null);
     }
 
     const payout = payoutTokens(stake, round.total);
     if (payout > 0) credit(payout);
     setRoundWin(payout);
     const o = outcome(stake, payout);
-    const bonus = round.free.length ? `${round.free.length} Freispiele · ` : "";
+    const bonus = round.bonus === "free" ? `${round.free.length} Freispiele · ` : round.bonus === "hold" ? `${round.free.length} Respins · ` : round.wheel ? "Glücksrad · " : "";
     say(o.kind, `${bonus}${payout > 0 ? `${times(round.total)} · ` : ""}${o.text}${round.capped ? " (Höchstgewinn erreicht)" : ""}`);
     setHistory((items) =>
       [
@@ -305,6 +360,56 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
     setBusy(false);
     return true;
   }
+
+  /** hold & win: coins stay, respins count down */
+  async function playHold(round: Round, stake: number, acc: { value: number }) {
+    const final = round.base.steps[round.base.steps.length - 1]!.grid;
+    const coins: Pos[] = [];
+    final.forEach((col, c) => col.forEach((cell, r) => {
+      const role = logic.symbols.find((x) => x.id === cell.id)?.role;
+      if (role === "coin" || role === "multi") coins.push([c, r]);
+    }));
+    setHl({ cells: new Set(coins.map(([c, r]) => posKey(c, r))), lines: [] });
+    showPopup(`${coins.length}× ${coinName}!`);
+    await sleep(t().extra);
+    setHl(null);
+    setPopup(null);
+    const start = acc.value;
+    setOverlay({ kind: "hold-start", n: logic.hold!.respins });
+    await waitOverlay(t().overlay);
+    setOverlay(null);
+    setFsState({ label: "Respins", value: String(logic.hold!.respins) });
+    for (const spin of round.free) {
+      if (!alive.current) break;
+      await playSpin(spin, stake, acc);
+      setFsState({ label: "Respins", value: String(spin.hold?.left ?? 0) });
+      await sleep(t().between);
+    }
+    setPopup(null);
+    setOverlay({ kind: "hold-end", n: round.free.length, win: payoutTokens(stake, acc.value - start) });
+    await waitOverlay(t().overlay * 1.2);
+    setOverlay(null);
+    setFsState(null);
+  }
+
+  /** prize wheel: every segment is equally likely */
+  async function playWheel(round: Round, stake: number, acc: { value: number }) {
+    const w = round.wheel!;
+    setHl({ cells: new Set(round.base.scatterCells.map(([c, r]) => posKey(c, r))), lines: [] });
+    showPopup("Glücksrad!");
+    await sleep(t().extra);
+    setHl(null);
+    setPopup(null);
+    setOverlay({ kind: "wheel", n: round.base.scatterCells.length, index: w.index, win: payoutTokens(stake, w.value), factor: w.factor, done: false });
+    await sleep(wheelMs() + 300);
+    if (!alive.current) return;
+    acc.value += w.value;
+    setRoundWin(payoutTokens(stake, acc.value));
+    setOverlay({ kind: "wheel", n: round.base.scatterCells.length, index: w.index, win: payoutTokens(stake, w.value), factor: w.factor, done: true });
+    await waitOverlay(t().overlay);
+    setOverlay(null);
+  }
+  const wheelMs = () => (turboRef.current ? 1600 : 3400);
 
   async function runAuto(count: number) {
     setAutoMenu(false);
@@ -413,10 +518,10 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
                 return (
                   <span
                     key={k}
-                    className={`xs-cell ${shown && landed && isWin(c, row) ? "is-win" : ""} ${shown && landed && isDim(c, row) ? "is-dim" : ""}`}
+                    className={`xs-cell ${shown && landed && isWin(c, row) ? "is-win" : ""} ${shown && landed && isDim(c, row) ? "is-dim" : ""} ${shown && reveal?.has(posKey(c, row)) ? "is-reveal" : ""}`}
                     style={{ height: `${100 / len}%` }}
                   >
-                    <SymbolArt id={cell.id} v={shown ? cell.v : undefined} />
+                    <SymbolArt id={cell.id} v={shown ? cell.v : undefined} unit={bet} />
                   </span>
                 );
               })}
@@ -427,22 +532,40 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
       {grid.map((col, c) =>
         col.map((cell, r) =>
           cell.sticky ? (
-            <span key={`s${c}-${r}`} className={`sm-over sm-sticky ${isWin(c, r) ? "is-win" : ""}`} style={cellStyle(c, r)}>
-              <SymbolArt id={cell.id} v={cell.v} />
+            <span key={`s${cell.key}`} className={`sm-over sm-sticky ${logic.fs?.walkingWilds ? "is-walking" : ""} ${isWin(c, r) ? "is-win" : ""}`} style={cellStyle(c, r)}>
+              <SymbolArt id={cell.id} v={cell.v} unit={bet} />
             </span>
           ) : null,
         ),
       )}
       {landed &&
         grid.map((col, c) =>
-          col[0]?.expanded ? (
-            <span key={`e${c}`} className={`sm-over sm-expand ${hl && col.some((_, r) => isWin(c, r)) ? "is-win" : ""}`} style={cellStyle(c, 0, rows)}>
-              <SymbolArt id={col.find((x) => x.id === wild?.id)?.id ?? wild!.id} />
+          col[0]?.expanded && !col.some((x) => x.sticky) ? (
+            <span key={`e${c}-${spinId}`} className={`sm-over sm-expand ${hl && col.some((_, r) => isWin(c, r)) ? "is-win" : ""} ${hl && !col.some((_, r) => isWin(c, r)) ? "is-dim" : ""}`} style={cellStyle(c, 0, rows)}>
+              <SymbolArt id={col[0].id} v={col[0].v} />
             </span>
           ) : null,
         )}
+      {bookCols?.cols.map((c) => (
+        <span key={`b${c}`} className="sm-over sm-expand is-book is-win" style={cellStyle(c, 0, rows)}>
+          <SymbolArt id={bookCols.id} />
+        </span>
+      ))}
     </>
   );
+
+  const spotCells = spots
+    ? spots.map((v, i) => {
+        if (!v) return null;
+        const c = Math.floor(i / rows);
+        const r = i % rows;
+        return (
+          <span key={`spot${i}`} className={`xs-spot ${v >= 2 ? "is-mult" : ""}`} style={{ gridColumn: c + 1, gridRow: r + 1 }}>
+            {v >= 2 && <b>×{v}</b>}
+          </span>
+        );
+      })
+    : null;
 
   const dropCells = grid.map((col, c) =>
     col.map((cell: Cell, r) => {
@@ -452,9 +575,9 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
         <span
           key={`${cell.key}-${dropStep}`}
           className={`xs-ccell ${fall > 0 ? "is-falling" : ""} ${isWin(c, r) ? "is-win" : ""} ${isDim(c, r) ? "is-dim" : ""} ${popping ? "is-pop" : ""}`}
-          style={{ gridColumn: c + 1, gridRow: r + 1, "--fall": fall, "--delay": dropStep <= 1 || !falls ? "0ms" : `${c * (turbo ? 20 : 45)}ms` } as React.CSSProperties}
+          style={{ gridColumn: c + 1, gridRow: r + 1, "--fall": fall, "--delay": dropStep <= 1 || !falls ? "0ms" : `${c * (turbo ? 20 : 45)}ms` } as CSSProperties}
         >
-          <SymbolArt id={cell.id} v={cell.v} label={names[cell.id]} />
+          <SymbolArt id={cell.id} v={cell.v} label={names[cell.id]} unit={bet} />
         </span>
       );
     }),
@@ -476,11 +599,17 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
           <div className="sm-logo">{def.name}</div>
           {fsState && (
             <div className="sm-fs" role="status">
-              <span>Freispiele</span>
-              <strong>{fsState.played} / {fsState.played + fsState.left}</strong>
+              <span>{fsState.label}</span>
+              <strong>{fsState.value}</strong>
             </div>
           )}
           {multBadge && <div className="sm-mult" role="status">{multBadge}</div>}
+          {bookSym && !multBadge && (
+            <div className="sm-book" role="status" aria-label={`Sondersymbol: ${names[bookSym]}`}>
+              <span>Sondersymbol</span>
+              <i><SymbolArt id={bookSym} /></i>
+            </div>
+          )}
         </div>
         <div className={`sm-body ${Mascot ? "has-mascot" : ""}`}>
           {Mascot && (
@@ -494,7 +623,7 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
               style={{ "--cols": cols, "--rows": rows } as React.CSSProperties}
               aria-label={`${def.name}: ${grid.map((col) => col.map((x) => names[x.id]).join(", ")).join(" | ")}`}
             >
-              {drop ? dropCells : reels}
+              {drop ? <>{spotCells}{dropCells}</> : reels}
               {landed && hl && hl.lines.length > 0 && logic.lines && (
                 <svg className="xs-lines" viewBox={`0 0 ${cols} ${rows}`} preserveAspectRatio="none" aria-hidden="true">
                   {hl.lines.map((line, i) => (
@@ -519,11 +648,43 @@ function SlotGame({ entry }: { entry: SlotEntry }) {
           <button type="button" className={`sm-overlay is-${overlay.kind}`} onClick={() => overlayDone.current?.()}>
             {overlay.kind === "fs-start" && (
               <>
-                {Mascot && <span className="sm-overlay-mascot"><Mascot /></span>}
+                {overlay.book ? (
+                  <span className="sm-overlay-book"><SymbolArt id={overlay.book} /></span>
+                ) : (
+                  Mascot && <span className="sm-overlay-mascot"><Mascot /></span>
+                )}
                 <small>{scatterName}-Bonus</small>
                 <strong>{overlay.n} Freispiele</strong>
+                {overlay.book && <span>Sondersymbol: <b>{names[overlay.book]}</b></span>}
                 {def.bonusText && <span>{def.bonusText}</span>}
                 <em>Tippen zum Starten</em>
+              </>
+            )}
+            {overlay.kind === "hold-start" && (
+              <>
+                {Mascot && <span className="sm-overlay-mascot"><Mascot /></span>}
+                <small>{coinName}-Bonus</small>
+                <strong>{overlay.n} Respins</strong>
+                {def.bonusText && <span>{def.bonusText}</span>}
+                <em>Tippen zum Starten</em>
+              </>
+            )}
+            {overlay.kind === "hold-end" && (
+              <>
+                <small>Respins vorbei</small>
+                <strong>{formatTokens(overlay.win ?? 0)} TOKEN</strong>
+                <span>aus {overlay.n} Respins</span>
+              </>
+            )}
+            {overlay.kind === "wheel" && (
+              <>
+                <Wheel segments={logic.wheel!.segments.map((x) => shortTokens(payoutTokens(bet, x)))} index={overlay.index} ms={wheelMs()} />
+                {overlay.done ? (
+                  <strong>{formatTokens(overlay.win)} TOKEN</strong>
+                ) : (
+                  <small>Das Rad dreht sich …</small>
+                )}
+                {overlay.factor > 1 && <span>{overlay.n} Räder: Preis ×{overlay.factor}</span>}
               </>
             )}
             {overlay.kind === "fs-more" && (
@@ -601,7 +762,7 @@ function payText(pays: Readonly<Record<number, number>> | undefined, mode: strin
   if (!pays) return [];
   const keys = Object.keys(pays).map(Number).sort((a, b) => b - a);
   return keys.map((k, i) => {
-    const label = mode === "anywhere" ? (i === 0 ? `${k}+` : `${k}–${keys[i - 1]! - 1}`) : `${k}×`;
+    const label = mode === "anywhere" || mode === "cluster" ? (i === 0 ? `${k}+` : `${k}–${keys[i - 1]! - 1}`) : `${k}×`;
     return { label, value: times(pays[k]!) };
   });
 }
@@ -609,7 +770,7 @@ function payText(pays: Readonly<Record<number, number>> | undefined, mode: strin
 function PayTable({ entry }: { entry: SlotEntry }) {
   const logic = entry.def!.logic;
   const paying = logic.symbols.filter((s) => !s.role || (s.role === "wild" && s.pays)).slice().reverse();
-  const specials = logic.symbols.filter((s) => s.role && !(s.role === "wild" && s.pays));
+  const specials = logic.symbols.filter((s) => s.role && s.role !== "blank" && !(s.role === "wild" && s.pays));
   const scatterFor = Object.entries(logic.scatterTrigger ?? {}).map(([n, spins]) => `${n}× = ${spins} Freispiele`).join(" · ");
   const range = (w?: readonly { value: number }[]) => (w ? `×${num(Math.min(...w.map((x) => x.value)))} bis ×${num(Math.max(...w.map((x) => x.value)))}` : "");
   return (
@@ -630,18 +791,35 @@ function PayTable({ entry }: { entry: SlotEntry }) {
         ))}
         {specials.map((s) => (
           <div className="sm-paycard is-special" key={s.id}>
-            <span className="sm-paysym"><SymbolArt id={s.id} v={s.role === "coin" ? 5 : s.role === "multi" ? 10 : undefined} /></span>
+            <span className="sm-paysym"><SymbolArt id={s.id} v={s.role === "coin" ? 5 : s.role === "multi" ? (logic.hold ? 2 : 10) : undefined} /></span>
             <div>
               <strong>{s.name}</strong>
               {s.role === "scatter" && (
                 <>
-                  <span>{scatterFor}</span>
+                  {scatterFor && <span>{scatterFor}</span>}
+                  {logic.wheel && (
+                    <span>
+                      {logic.wheel.trigger}+ drehen das Glücksrad: 12 gleich große Felder von {times(Math.min(...logic.wheel.segments))} bis {times(Math.max(...logic.wheel.segments))}
+                    </span>
+                  )}
                   {logic.scatterPays && <span>zahlt {payText(logic.scatterPays, "lines").map((p) => `${p.label} ${p.value}`).join(" · ")}</span>}
                 </>
               )}
               {s.role === "wild" && <span>Joker: ersetzt normale Symbole{logic.wildValues ? ` · Multiplikator ${range(logic.wildValues)}` : ""}</span>}
-              {s.role === "multi" && <span>Multiplikator {range(logic.multiValues)}</span>}
-              {s.role === "coin" && <span>Wert {range(logic.coinValues).replace(/×/g, "")}× · zählt nur in Freispielen</span>}
+              {s.role === "wild" && logic.wildScatter && (
+                <>
+                  <span>zählt auch als Bonus: {scatterFor}</span>
+                  {logic.scatterPays && <span>zahlt {payText(logic.scatterPays, "lines").map((p) => `${p.label} ${p.value}`).join(" · ")}</span>}
+                </>
+              )}
+              {s.role === "multi" && <span>{logic.hold ? `×${num(logic.multiValues?.[0]?.value ?? 2)} auf die Summe · nur in den Respins` : `Multiplikator ${range(logic.multiValues)}`}</span>}
+              {s.role === "coin" && (
+                <span>
+                  Wert {range(logic.coinValues).replace(/×/g, "")}× ·{" "}
+                  {logic.hold ? `${logic.hold.trigger}+ starten die Respins` : logic.collectAlways ? "wird vom Joker eingesammelt" : "zählt nur in Freispielen"}
+                </span>
+              )}
+              {s.role === "mystery" && <span>Alle Kisten werden zum gleichen Symbol</span>}
             </div>
           </div>
         ))}
@@ -651,3 +829,39 @@ function PayTable({ entry }: { entry: SlotEntry }) {
 }
 
 export default SlotGamePage;
+
+/** 1580 -> "1,6k" so the wheel labels fit */
+const shortTokens = (t: number) => (t >= 1000 ? `${num(Math.round(t / 100) / 10)}k` : formatTokens(t));
+
+const WHEEL_COLORS = ["#ff5a6e", "#ffd23f", "#3a9bff", "#2fb36b", "#b46bff", "#ff9d2e"];
+
+/** prize wheel with equal segments; turns so that segment `index` stops under the pointer */
+function Wheel({ segments, index, ms }: { segments: string[]; index: number; ms: number }) {
+  const seg = 360 / segments.length;
+  const [angle, setAngle] = useState(0);
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setAngle(360 * 5 - (index + 0.5) * seg));
+    return () => window.cancelAnimationFrame(id);
+  }, [index, seg]);
+  const point = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(Math.cos(a) * 100).toFixed(2)} ${(Math.sin(a) * 100).toFixed(2)}`;
+  };
+  return (
+    <span className="sm-wheel" aria-hidden="true">
+      <svg viewBox="-108 -108 216 216" style={{ transform: `rotate(${angle}deg)`, transition: `transform ${ms}ms cubic-bezier(.12,.7,.18,1)` }}>
+        {segments.map((label, i) => (
+          <g key={i}>
+            <path d={`M0 0 L${point(i * seg)} A100 100 0 0 1 ${point((i + 1) * seg)} Z`} fill={WHEEL_COLORS[i % WHEEL_COLORS.length]} stroke="#22152b" strokeWidth="3" />
+            <text transform={`rotate(${(i + 0.5) * seg}) translate(0 -72)`} textAnchor="middle" dominantBaseline="middle" className="sm-wheel-label">
+              {label}
+            </text>
+          </g>
+        ))}
+        <circle r="100" fill="none" stroke="#22152b" strokeWidth="6" />
+        <circle r="16" fill="#ffd23f" stroke="#22152b" strokeWidth="4" />
+      </svg>
+      <span className="sm-wheel-pointer" />
+    </span>
+  );
+}
