@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+// Glücksrad on the fairground: 20 equal fields, every field equally likely. Three risk levels,
+// each wheel pays back exactly 97 % on average (sum of all fields / 20).
+import { useEffect, useRef, useState } from "react";
 import { BetControls } from "../components/BetControls";
 import { GameLayout } from "../components/GameLayout";
 import { ResultBanner, type ResultKind } from "../components/ResultBanner";
@@ -6,159 +8,137 @@ import { SessionHistory } from "../components/SessionHistory";
 import { useTokens } from "../context/TokenContext";
 import { formatTokens, payoutFor, sleep } from "../lib/format";
 import { secureInt } from "../lib/random";
-import type { HistoryItem } from "../types";
+import { WHEEL_LAYOUTS, wheelLegend, type WheelRisk } from "./originals/odds";
+import { FairNote, Segmented, fmtChance, fmtShort, reducedMotion, useSessionHistory } from "./originals/ui";
+import "./originals/originals.css";
 
-const SEGMENTS = [
-  { multiplier: 0, color: "#342044" },
-  { multiplier: 0, color: "#1c4555" },
-  { multiplier: 0.25, color: "#87592a" },
-  { multiplier: 0.5, color: "#5f3a92" },
-  { multiplier: 0.5, color: "#166d67" },
-  { multiplier: 0.75, color: "#a16d31" },
-  { multiplier: 0.75, color: "#4c2e75" },
-  { multiplier: 1, color: "#187c72" },
-  { multiplier: 1, color: "#9a682d" },
-  { multiplier: 1.25, color: "#633b98" },
-  { multiplier: 1.75, color: "#168d7e" },
-  { multiplier: 3, color: "#d09a45" },
-] as const;
+const RISKS = [{ value: "low", label: "Niedrig" }, { value: "medium", label: "Mittel" }, { value: "high", label: "Hoch" }] as const;
+const RISK_HINT: Record<WheelRisk, string> = {
+  low: "Niedrig: drei von vier Feldern gewinnen, aber nur wenig.",
+  medium: "Mittel: jedes zweite Feld gewinnt, bis ×4.",
+  high: "Hoch: meist nichts, aber ein Feld zahlt ×19,4.",
+};
+const COLORS: Record<string, { fill: string; ink: string }> = {
+  "0": { fill: "#2b2f2a", ink: "#9aa39a" },
+  "1.2": { fill: "#3f8a5c", ink: "#ffffff" },
+  "1.5": { fill: "#2f8f86", ink: "#ffffff" },
+  "1.8": { fill: "#3a6fd1", ink: "#ffffff" },
+  "2": { fill: "#8a5cd6", ink: "#ffffff" },
+  "4": { fill: "#e8c46f", ink: "#1a1408" },
+  "19.4": { fill: "#e8c46f", ink: "#1a1408" },
+};
+const colorOf = (mult: number) => COLORS[String(mult)] ?? { fill: "#c0569a", ink: "#ffffff" };
+const SPIN_MS = 4600;
 
-const WHEEL_SIZE = 300;
-const CENTER = WHEEL_SIZE / 2;
-const RADIUS = 140;
-const SLICE = 360 / SEGMENTS.length;
-
-function pointAt(angle: number, radius: number) {
-  const radians = ((angle - 90) * Math.PI) / 180;
-  return { x: CENTER + radius * Math.cos(radians), y: CENTER + radius * Math.sin(radians) };
-}
-
-function wedgePath(index: number): string {
-  const start = pointAt(index * SLICE, RADIUS);
-  const end = pointAt((index + 1) * SLICE, RADIUS);
-  return `M ${CENTER} ${CENTER} L ${start.x} ${start.y} A ${RADIUS} ${RADIUS} 0 0 1 ${end.x} ${end.y} Z`;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function pt(deg: number, r: number) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
 }
 
 export function Wheel() {
-  const { balance, placeBet, credit } = useTokens();
+  const { balance, credit, placeBet } = useTokens();
   const [bet, setBet] = useState(10);
+  const [risk, setRisk] = useState<WheelRisk>("medium");
   const [rotation, setRotation] = useState(0);
-  const [isSpinning, setIsSpinning] = useState(false);
-  const [winner, setWinner] = useState<number | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [feedback, setFeedback] = useState<{ kind: ResultKind; message: string }>({
-    kind: "neutral",
-    message: "Setze deinen Einsatz und drehe das Lucky Wheel.",
-  });
-  const historyId = useRef(0);
+  const [spinning, setSpinning] = useState(false);
+  const [last, setLast] = useState<{ mult: number; payout: number } | null>(null);
+  const [result, setResult] = useState<{ kind: ResultKind; text: string }>({ kind: "neutral", text: "Wähle ein Risiko und drehe das Rad." });
+  const history = useSessionHistory();
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
-  const pushHistory = (item: Omit<HistoryItem, "id">) => {
-    historyId.current += 1;
-    setHistory((items) => [{ id: historyId.current, ...item }, ...items].slice(0, 5));
-  };
-
-  const updateBet = (value: number) => {
-    setBet(Math.max(1, Math.min(Math.max(1, balance), Math.floor(value) || 1)));
-  };
+  const layout = WHEEL_LAYOUTS[risk];
+  const seg = 360 / layout.length;
 
   const spin = async () => {
-    if (isSpinning) return;
-    if (bet > balance || !placeBet(bet)) {
-      setFeedback({ kind: "loss", message: "Für diesen Einsatz sind nicht genug Tokens verfügbar." });
-      return;
-    }
-
-    const winnerIndex = secureInt(0, SEGMENTS.length - 1);
-    const selected = SEGMENTS[winnerIndex]!;
-    const desiredRotation = -(winnerIndex * SLICE + SLICE / 2);
-    const currentRotation = ((rotation % 360) + 360) % 360;
-    const delta = ((desiredRotation - currentRotation) % 360 + 360) % 360;
-    setWinner(null);
-    setRotation(rotation + 1440 + delta);
-    setIsSpinning(true);
-    setFeedback({ kind: "neutral", message: "Das Rad dreht sich …" });
-    await sleep(prefersReducedMotion() ? 100 : 5200);
-
-    const payout = payoutFor(bet, selected.multiplier);
-    if (payout > 0) credit(payout);
-    const change = payout - bet;
-    const kind: ResultKind = change > 0 ? "win" : change < 0 ? "loss" : "neutral";
-    setWinner(winnerIndex);
-    pushHistory({
-      title: "Lucky Wheel",
-      detail: `×${selected.multiplier.toFixed(selected.multiplier % 1 === 0 ? 0 : 2)} gedreht.`,
-      change,
-      tone: kind,
-    });
-    setFeedback({
-      kind,
-      message: payout > 0
-        ? `×${selected.multiplier.toFixed(selected.multiplier % 1 === 0 ? 0 : 2)}: ${formatTokens(payout)} TOKEN Auszahlung.`
-        : "×0 gedreht. Diese Runde endet ohne Auszahlung.",
-    });
-    setIsSpinning(false);
+    if (spinning || !placeBet(bet)) return;
+    const index = secureInt(0, layout.length - 1);
+    const mult = layout[index]!;
+    const stake = bet;
+    const jitter = secureInt(-6, 6);
+    const wanted = -((index + 0.5) * seg) + jitter; // field centre under the pointer at the top
+    const current = ((rotation % 360) + 360) % 360;
+    const delta = (((wanted - current) % 360) + 360) % 360;
+    const fast = reducedMotion();
+    setSpinning(true);
+    setResult({ kind: "neutral", text: "Das Rad dreht sich …" });
+    setRotation(rotation + (fast ? 0 : 360 * 5) + delta);
+    await sleep(fast ? 50 : SPIN_MS);
+    if (!alive.current) return;
+    const payout = payoutFor(stake, mult);
+    if (payout) credit(payout);
+    setLast({ mult, payout });
+    setSpinning(false);
+    setResult(payout
+      ? { kind: payout >= stake ? "win" : "neutral", text: `${fmtShort(mult)} – ${formatTokens(payout)} TOKEN.` }
+      : { kind: "loss", text: "×0 – diesmal nichts." });
+    history.push({ title: payout ? "Glücksrad gewonnen" : "Glücksrad verloren", detail: `${fmtShort(mult)} · Risiko ${RISKS.find((r) => r.value === risk)!.label}`, change: payout - stake, tone: payout ? "win" : "loss" });
   };
 
   return (
     <GameLayout
-      eyebrow="SIGNATURE SPIN · 08"
-      title="Lucky Wheel"
-      description="Ein elegantes Glücksrad mit offen sichtbaren Multiplikatoren und einer klaren Auszahlung pro Drehung."
-      rules={(
-        <ul>
-          <li>Der Einsatz wird vor dem Drehen reserviert.</li>
-          <li>Der Zeiger bestimmt den getroffenen Multiplikator.</li>
-          <li>Auszahlung = Einsatz × Multiplikator.</li>
-          <li>×0 bedeutet keine Auszahlung, ×1 gibt deinen Einsatz zurück.</li>
-        </ul>
-      )}
+      wide
+      eyebrow="JAHRMARKT · 20 FELDER"
+      title="Glücksrad"
+      description="Jedes Feld ist gleich groß und gleich wahrscheinlich. Du siehst vorher genau, was auf dem Rad steht."
+      rules={<ul>
+        <li>Das Rad hat 20 gleich große Felder. Jedes Feld kommt mit 5 % Chance.</li>
+        <li>Das Risiko bestimmt, welche Werte auf dem Rad stehen. Die Liste unter dem Rad zeigt jede Chance.</li>
+        <li>Auf jedem Rad ergeben alle Felder zusammen im Schnitt ×0,97 – also etwa 97 % zurück.</li>
+      </ul>}
     >
-      <div className="wheel-table game-table-inner">
-        <div className="wheel-stage" aria-label="Lucky Wheel">
-          <span className="wheel-pointer" aria-hidden="true" />
-          <svg
-            className={`lucky-wheel ${isSpinning ? "spinning" : ""}`}
-            viewBox={`0 0 ${WHEEL_SIZE} ${WHEEL_SIZE}`}
-            role="img"
-            aria-label={winner === null ? "Noch kein Feld getroffen" : `Getroffen: Multiplikator ${SEGMENTS[winner]!.multiplier}`}
-            style={{ transform: `rotate(${rotation}deg)` }}
-          >
-            {SEGMENTS.map((segment, index) => {
-              const labelPoint = pointAt(index * SLICE + SLICE / 2, 100);
-              return (
-                <g key={index} className={winner === index && !isSpinning ? "wheel-segment active" : "wheel-segment"}>
-                  <path d={wedgePath(index)} fill={segment.color} />
-                  <text x={labelPoint.x} y={labelPoint.y + 5} textAnchor="middle">×{segment.multiplier.toFixed(segment.multiplier % 1 === 0 ? 0 : 2)}</text>
-                </g>
-              );
-            })}
-            <circle cx={CENTER} cy={CENTER} r="32" className="wheel-hub" />
-            <text x={CENTER} y={CENTER + 5} textAnchor="middle" className="wheel-hub-label">SPIN</text>
-          </svg>
-        </div>
+      <div className="og">
+        <section className="og-stage is-wheel" aria-label="Glücksrad">
+          <div className="og-wheel">
+            <svg viewBox="-122 -122 244 244" role="img" aria-label={`Glücksrad mit ${layout.length} Feldern`}>
+              <circle r="119" fill="#7a2235" stroke="#e8c46f" strokeWidth="4" />
+              {layout.map((_, i) => {
+                const [x, y] = pt(i * seg, 112).split(" ");
+                return <circle key={i} cx={x} cy={y} r="3.2" fill={spinning && i % 2 ? "#ffd27a" : "#fff3cf"} />;
+              })}
+              <g className="og-wheel-spin" style={{ transform: `rotate(${rotation}deg)`, transition: spinning ? `transform ${SPIN_MS}ms cubic-bezier(.12,.8,.22,1)` : "none" }}>
+                <circle r="105" fill="#1a0d14" />
+                {layout.map((mult, i) => {
+                  const c = colorOf(mult);
+                  return (
+                    <g key={i}>
+                      <path d={`M0 0 L${pt(i * seg, 104)} A104 104 0 0 1 ${pt((i + 1) * seg, 104)} Z`} fill={c.fill} stroke="#1a0d14" strokeWidth="1.2" />
+                      <text transform={`rotate(${(i + 0.5) * seg}) translate(0 -84)`} textAnchor="middle" dominantBaseline="middle" fontFamily="Inter, sans-serif" fontWeight="800" fontSize={mult >= 10 ? 7.5 : 8.5} fill={c.ink}>{fmtShort(mult)}</text>
+                    </g>
+                  );
+                })}
+              </g>
+              <circle r="20" fill="#e8c46f" stroke="#1a0d14" strokeWidth="3" />
+              <circle r="8" fill="#7a2235" />
+            </svg>
+            <span className="og-pointer" aria-hidden="true" />
+          </div>
+          <div className="og-legend" aria-label="Felder und Chancen">
+            {wheelLegend(risk).map(({ mult, count }) => (
+              <span key={mult} style={{ "--c": colorOf(mult).fill } as React.CSSProperties}><b>{fmtShort(mult)}</b><small>{count} {count === 1 ? "Feld" : "Felder"} · {fmtChance(count / layout.length)}</small></span>
+            ))}
+          </div>
+        </section>
 
-        <div className="wheel-legend" aria-label="Multiplikatoren auf dem Glücksrad">
-          {SEGMENTS.map((segment, index) => (
-            <span key={index} className={winner === index && !isSpinning ? "active" : ""}>
-              <i style={{ backgroundColor: segment.color }} aria-hidden="true" /> ×{segment.multiplier.toFixed(segment.multiplier % 1 === 0 ? 0 : 2)}
-            </span>
-          ))}
-        </div>
-
-        <ResultBanner kind={feedback.kind}>{feedback.message}</ResultBanner>
-
-        <div className="game-controls">
-          <BetControls bet={bet} onBetChange={updateBet} balance={balance} disabled={isSpinning} />
-          <button type="button" className="game-action primary full-width" disabled={isSpinning || balance < 1} onClick={() => void spin()}>
-            {isSpinning ? "Rad dreht sich …" : `${formatTokens(bet)} TOKEN drehen`}
-          </button>
-        </div>
-
-        <SessionHistory items={history} />
+        <aside className="og-panel" aria-label="Einstellungen">
+          <div className="og-box">
+            <span className="og-label">Risiko</span>
+            <Segmented label="Risiko" options={RISKS} value={risk} onChange={setRisk} disabled={spinning} />
+            <p className="og-hint">{RISK_HINT[risk]}</p>
+          </div>
+          <div className="og-box"><BetControls bet={bet} onBetChange={setBet} balance={balance} disabled={spinning} /></div>
+          <div className="og-box">
+            <span className="og-label">Letzter Dreh</span>
+            <strong className="og-big">{last ? `${fmtShort(last.mult)} · ${formatTokens(last.payout)} TOKEN` : "–"}</strong>
+          </div>
+          <button type="button" className="og-go" onClick={spin} disabled={spinning || balance < bet}>{spinning ? "Das Rad dreht sich …" : `${formatTokens(bet)} TOKEN · drehen`}</button>
+          <ResultBanner kind={result.kind}>{result.text}</ResultBanner>
+          <FairNote />
+        </aside>
+        <div className="og-bottom"><SessionHistory items={history.items} /></div>
       </div>
     </GameLayout>
   );
