@@ -1,0 +1,22 @@
+.bj-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 14px; }
+.bj-modes small { font-size: .72rem; color: #8f8775; }
+.bj-seg { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid rgba(208, 180, 122, .3); background: rgba(22, 24, 18, .84); }
+.bj-seg > span { padding: 0 8px 0 10px; font-size: .72rem; font-weight: 600; color: #aaa18c; }
+.bj-seg button { min-height: 34px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; color: #eee7d8; font: 800 .8rem Inter, sans-serif; }
+.bj-seg button[aria-pressed="true"] { background: #d2b477; color: #1a1408; }
+.bj-seg button:disabled { cursor: not-allowed; opacity: .55; }
+.bj-seg button[aria-pressed="true"]:disabled { opacity: .8; }
+.bj-blind-count { align-self: center; font-size: .78rem; color: #cfc6b2; }
+.blackjack-actions { flex-wrap: wrap; }
+
+/* classic view: several hands side by side */
+.bj-hands { display: flex; flex-wrap: wrap; gap: 12px; }
+.bj-hand { display: flex; flex-direction: column; gap: 8px; }
+.bj-hand.is-split { padding: 10px 12px; border-radius: 14px; border: 2px dashed rgba(255, 255, 255, .16); }
+.bj-hand.is-split.is-active { border: 2px solid #f0d79a; box-shadow: 0 0 20px rgba(240, 215, 154, .35); }
+.bj-hand-head { display: flex; align-items: center; gap: 8px; font-size: .72rem; font-weight: 800; letter-spacing: .08em; color: #cfc6b2; }
+.bj-hand-head b { padding: 2px 9px; border-radius: 999px; background: #0d0f0b; color: #eee7d8; font-size: .8rem; letter-spacing: 0; }
+.bj-hand-head i { font-style: normal; padding: 2px 8px; border-radius: 999px; background: #c9a35c; color: #1a1408; font-size: .72rem; letter-spacing: 0; }
+.bj-hand-head .win { color: #75efae; }
+.bj-hand-head .loss { color: #ff9aab; }
+.bj-hand.is-split .playing-card-row { min-height: 0; }
